@@ -1,0 +1,16 @@
+.DS_Store
+.DS_Store?
+.pio/
+.idea/
+.vscode/
+__pycache__/
+*.bin
+*.elf
+*.map
+*.tmp
+/output/
+# Local drafts and legacy diagrams. The HTML wiring guide is canonical.
+/docs/assembly_and_bringup.md
+/docs/bringup_report.md
+/docs/power_and_wiring.md
+/docs/wiring_schematic.svg

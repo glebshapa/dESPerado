@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dESPerado Rev 1.1 — Интерактивная монтажная схема и пошаговая пайка</title>
+  <style>
+    :root {
+      --bg: #f4f5f2;
+      --card: #ffffff;
+      --fg: #18201c;
+      --muted: #5d6a62;
+      --border: #d5dcd6;
+      --accent: #edf2ee;
+      --primary: #1d4ed8;
+      --primary-fg: #ffffff;
+      --secondary: #e7ece8;
+      --success: #16a34a;
+      --ring: rgba(29, 78, 216, 0.25);
+    }
+    body.dark {
+      --bg: #111514;
+      --card: #1a201e;
+      --fg: #eef2ef;
+      --muted: #9aa7a0;
+      --border: #2c3632;
+      --accent: #242d29;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --secondary: #26302c;
+      --success: #22c55e;
+      --ring: rgba(59, 130, 246, 0.35);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg); color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+    }
+    .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    header {
+      flex-shrink: 0; background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+    }
+    .title-box h1 { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.2; }
+    .title-box p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--accent); }
+    .btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .btn-primary:hover { opacity: 0.92; background: var(--primary); }
+    .btn-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .zoom-group { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .zoom-group .btn { border: none; border-radius: 0; border-right: 1px solid var(--border); }
+    .zoom-group .btn:last-child { border-right: none; }
+    .zoom-lbl {
+      display: inline-flex; align-items: center; padding: 0 8px; font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border-right: 1px solid var(--border); background: var(--card);
+    }
+    .badge {
+      padding: 5px 10px; border-radius: 6px; background: var(--secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; font-weight: 700;
+    }
+
+    .main { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+    .canvas-col { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #f6f7f4; }
+    .active-banner {
+      display: none; flex-shrink: 0; background: var(--card);
+      border-bottom: 1px solid var(--border); padding: 10px 16px;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06); z-index: 10;
+    }
+    .active-banner.show { display: flex; }
+    .banner-top { display: flex; align-items: center; gap: 8px; }
+    .step-pill {
+      padding: 2px 8px; border-radius: 4px; background: var(--primary); color: var(--primary-fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700;
+    }
+    .banner-block { font-size: 12px; color: var(--muted); }
+    .banner-route {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px; font-weight: 800; margin-top: 4px;
+    }
+    .banner-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    #canvas-wrap { flex: 1; overflow: auto; position: relative; cursor: grab; }
+    #canvas-wrap.grabbing { cursor: grabbing; }
+    #svg-host { transform-origin: 0 0; display: inline-block; }
+
+    aside {
+      width: 360px; flex-shrink: 0; background: var(--card);
+      border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+    }
+    @media (max-width: 900px) {
+      .main { flex-direction: column; }
+      aside { width: 100%; height: 42vh; border-left: none; border-top: 1px solid var(--border); }
+    }
+    .side-head { padding: 12px; border-bottom: 1px solid var(--border); }
+    .side-head-row { display: flex; align-items: center; justify-content: space-between; }
+    .side-head h2 { margin: 0; font-size: 14px; font-weight: 800; }
+    .link-btn {
+      background: none; border: none; padding: 0; cursor: pointer;
+      font-size: 12px; color: var(--muted); text-decoration: underline;
+    }
+    .side-sub { margin: 4px 0 8px; font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .prog-track { width: 100%; height: 6px; border-radius: 99px; background: var(--secondary); overflow: hidden; }
+    .prog-fill { height: 100%; background: var(--primary); transition: width 0.2s ease; width: 0%; }
+
+    #steps-list { flex: 1; overflow-y: auto; padding: 8px 10px 24px; }
+    .block-title {
+      position: sticky; top: 0; background: var(--card); padding: 6px 4px;
+      font-size: 12px; font-weight: 800; color: var(--muted);
+      border-bottom: 1px solid var(--border); margin: 10px 0 6px; z-index: 5;
+    }
+    .block-title:first-child { margin-top: 0; }
+    .step-card {
+      padding: 8px; border-radius: 7px; border: 1px solid var(--border);
+      margin-bottom: 6px; cursor: pointer; display: flex; align-items: flex-start; gap: 8px;
+      transition: background 0.12s, border-color 0.12s, opacity 0.15s;
+    }
+    .step-card:hover { background: var(--accent); }
+    .step-card.selected {
+      background: var(--accent); border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--ring);
+    }
+    .step-card.done { opacity: 0.55; }
+    .step-card.done.selected { opacity: 1; }
+    .step-card input[type="checkbox"] { margin-top: 2px; cursor: pointer; accent-color: var(--primary); }
+    .step-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 800; color: var(--primary); }
+    .step-route { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.35; margin-top: 2px; word-break: break-word; }
+    .step-note { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+
+    /* SVG interactive highlights */
+    .wire-item, .cap-item { transition: opacity 0.18s ease; cursor: pointer; }
+    .dimmed { opacity: 0.10 !important; }
+    .active-wire .wire-stroke { stroke-width: 5 !important; }
+    .active-wire .wire-halo { stroke: #fef08a !important; stroke-width: 10 !important; opacity: 0.95 !important; }
+    .active-wire .bus-dot { r: 7.5 !important; }
+    .active-cap rect { stroke-width: 3.2 !important; filter: drop-shadow(0 0 6px rgba(245,158,11,0.85)); }
+    @keyframes pulseRing {
+      0% { r: 8; opacity: 1; }
+      70% { r: 22; opacity: 0; }
+      100% { r: 22; opacity: 0; }
+    }
+    .pulse-ring { animation: pulseRing 1.3s ease-out infinite; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title-box">
+        <h1>dESPerado Rev 1.1 · Интерактивная монтажная схема</h1>
+        <p>Шины сверху (макетная плата) · модули снизу · кликни шаг или провод · стрелки ← / →</p>
+      </div>
+
+      <div class="toolbar">
+        <button onclick="showAll()" class="btn btn-primary">Вся схема</button>
+        <button onclick="highlightBus('B1')" class="btn btn-mono" style="color:#d63031">B1 3V3</button>
+        <button onclick="highlightBus('B2')" class="btn btn-mono">B2 GND</button>
+        <button onclick="highlightBus('B3')" class="btn btn-mono" style="color:#7c3aed">B3 KEY</button>
+        <button onclick="highlightBus('B4')" class="btn btn-mono" style="color:#0d9488">B4 MOSI</button>
+        <button onclick="highlightBus('B5')" class="btn btn-mono" style="color:#2563eb">B5 SCK</button>
+      </div>
+
+      <div class="toolbar">
+        <div class="zoom-group">
+          <button onclick="setZoom(zoom * 0.85)" class="btn">−</button>
+          <span id="zoom-label" class="zoom-lbl">100%</span>
+          <button onclick="setZoom(zoom * 1.18)" class="btn">+</button>
+          <button onclick="fitView()" class="btn">По окну</button>
+        </div>
+        <button onclick="toggleTheme()" class="btn" id="theme-btn" title="Переключить тему интерфейса">Тема</button>
+        <div class="badge" id="progress-badge">0 / 54 спаяно</div>
+      </div>
+    </header>
+
+    <div class="main">
+      <div class="canvas-col">
+        <div id="active-banner" class="active-banner">
+          <div>
+            <div class="banner-top">
+              <span id="banner-step" class="step-pill">Шаг 1 / 54</span>
+              <span id="banner-block" class="banner-block"></span>
+            </div>
+            <div id="banner-route" class="banner-route"></div>
+            <div id="banner-note" class="banner-note"></div>
+          </div>
+          <div class="banner-actions">
+            <button onclick="toggleDoneCurrent()" id="banner-done-btn" class="btn">Отметить спаянным</button>
+            <button onclick="selectStep(Math.max(1, currentStep - 1))" class="btn">← Пред.</button>
+            <button onclick="selectStep(Math.min(54, currentStep + 1))" class="btn btn-primary">След. →</button>
+          </div>
+        </div>
+
+        <div id="canvas-wrap">
+          <div id="svg-host"></div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="side-head">
+          <div class="side-head-row">
+            <h2>Пошаговая пайка (54 шага)</h2>
+            <button onclick="resetProgress()" class="link-btn">Сбросить галочки</button>
+          </div>
+          <p class="side-sub">Каждый шаг = спайка ровно двух контактов. Сначала пропаяй на макетке 5 отдельных рядов-шин (B1–B5) и прозвони на отсутствие КЗ.</p>
+          <div class="prog-track"><div id="progress-bar" class="prog-fill"></div></div>
+        </div>
+        <div id="steps-list"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const W = 1860, H = 1140;
+    const BUSES = {
+      B1: { label: "B1 · 3V3 (+3.3В питание)", x1: 90,   x2: 1770, y: 134, color: "#d63031" },
+      B2: { label: "B2 · GND (Общая земля)",   x1: 90,   x2: 1770, y: 196, color: "#343a40" },
+      B3: { label: "B3 · KEY_OUT (GPIO1 + C5)",x1: 370,  x2: 720,  y: 252, color: "#7c3aed" },
+      B4: { label: "B4 · SPI2_MOSI (GPIO11)",  x1: 1030, x2: 1720, y: 244, color: "#0d9488" },
+      B5: { label: "B5 · SPI2_SCK (GPIO12)",   x1: 1030, x2: 1720, y: 284, color: "#2563eb" },
+    };
+
+    const ESP = { x: 550, y: 415, w: 760, h: 178 };
+    const J3_PINS = ["G1","TX","RX","1","2","42","41","40","39","38","37","36","35","0","45","48","47","21","20","19","G2","G3"];
+    const J1_PINS = ["3V3","3V3b","RST","4","5","6","7","15","16","17","18","8","3","46","9","10","11","12","13","14","5V","G4"];
+    const ESP_USED_J3 = new Set(["G1","1","41","40","39","47","21"]);
+    const ESP_USED_J1 = new Set(["3V3","4","5","6","7","15","16","17","18","8","9","10","11","12","13","14","G4"]);
+    const ESP_FORB = new Set(["37","36","35","45","46","3","0","19","20","TX","RX"]);
+
+    const MOD_Y = 790;
+    const MODULES = [
+      { id:"IR_RX", title:"ИК-приёмник", sub:"38 кГц (VS1838B)", x:55, y:MOD_Y, w:150, h:185, bg:"#1e3a34", accent:"#2d6a5c", pt:["GND","VCC","OUT"], pb:[] },
+      { id:"IR_TX", title:"ИК-передатчик", sub:"Модуль 3-pin", x:230, y:MOD_Y, w:150, h:185, bg:"#1e3a34", accent:"#2d6a5c", pt:["GND","VCC","DAT"], pb:[] },
+      { id:"KEY",   title:"AD Keyboard", sub:"5 кнопок · СТРОГО 3.3V", x:405, y:MOD_Y, w:175, h:215, bg:"#1e3a34", accent:"#2d6a5c", pt:["GND","VCC","OUT"], pb:[] },
+      { id:"LORA",  title:"LoRa · SX1276", sub:"868 МГц · все 3 GND!", x:624, y:MOD_Y, w:310, h:215, bg:"#1a3b2c", accent:"#2c6b4e", pt:["GND1","DIO5","REST","NSS","SCK","MOSI","MISO","GND2"], pb:["ANT","GND3","DIO3","DIO4","VCC","DIO0","DIO1","DIO2"] },
+      { id:"NFC",   title:"NFC · PN532 V3", sub:"I2C: SEL0=ON, SEL1=OFF", x:965, y:MOD_Y, w:255, h:225, bg:"#8f1d24", accent:"#c0392b", pt:["GND","VCC","SDA","SCL","IRQ"], pb:[] },
+      { id:"SD",    title:"microSD", sub:"Пассивный слот 3.3V", x:1260, y:MOD_Y, w:235, h:200, bg:"#1e3a34", accent:"#2d6a5c", pt:["3V3","CS","MOSI","CLK","MISO","GND"], pb:[] },
+      { id:"TFT",   title:"TFT · ST7789v3", sub:"1.69\" 240×280 RGB", x:1530, y:MOD_Y, w:275, h:235, bg:"#1d3b6b", accent:"#2e5da8", pt:["GND","VCC","SCL","SDA","RES","DC","CS","BLK"], pb:[] },
+    ];
+
+    const CAPS = [
+      { step:1,  id:"C1", val:"100 нФ", type:"cer",  x:655,  bt:"B1", bb:"B2", note:"у ESP32 (К10-17Б, неполярный)" },
+      { step:2,  id:"C2", val:"100 нФ", type:"cer",  x:850,  bt:"B1", bb:"B2", note:"у SX1276 (К10-17Б, неполярный)" },
+      { step:3,  id:"C3", val:"100 нФ", type:"cer",  x:1130, bt:"B1", bb:"B2", note:"у PN532 (К10-17Б, неполярный)" },
+      { step:4,  id:"C4", val:"100 нФ", type:"cer",  x:1510, bt:"B1", bb:"B2", note:"у microSD (К10-17Б, неполярный)" },
+      { step:5,  id:"C5", val:"100 нФ", type:"cer",  x:450,  bt:"B2", bb:"B3", note:"фильтр KEY_OUT (К10-17Б, неполярный)" },
+      { step:51, id:"E1", val:"470 мкФ", type:"elec", x:568,  bt:"B1", bb:"B2", note:"у ввода питания от ESP32" },
+      { step:52, id:"E2", val:"100 мкФ", type:"elec", x:464,  bt:"B1", bb:"B2", note:"у проводов питания SX1276" },
+      { step:53, id:"E3", val:"100 мкФ", type:"elec", x:1400, bt:"B1", bb:"B2", note:"у проводов питания PN532" },
+      { step:54, id:"E4", val:"100 мкФ", type:"elec", x:1456, bt:"B1", bb:"B2", note:"у проводов питания microSD" },
+    ];
+
+    const WIRES = [{"s":6,"c":"#d63031","p":[[605.0,579],[605.0,612],[518,612],[518,134]],"d":[518,134],"b":"B1"},{"s":7,"c":"#d63031","p":[[130.0,802],[130.0,134]],"d":[130,134],"b":"B1"},{"s":8,"c":"#d63031","p":[[305.0,802],[305.0,134]],"d":[305,134],"b":"B1"},{"s":9,"c":"#d63031","p":[[492.5,802],[492.5,134]],"d":[492.5,134],"b":"B1"},{"s":10,"c":"#d63031","p":[[798.0,993],[798.0,1030],[595,1030],[595,622],[506,622],[506,134]],"d":[506,134],"b":"B1"},{"s":11,"c":"#d63031","p":[[1039.8,802],[1039.8,736],[1334,736],[1334,134]],"d":[1334,134],"b":"B1"},{"s":12,"c":"#d63031","p":[[1282.0,802],[1282.0,748],[1346,748],[1346,134]],"d":[1346,134],"b":"B1"},{"s":13,"c":"#d63031","p":[[1585.0,802],[1585.0,134]],"d":[1585,134],"b":"B1"},{"s":14,"c":"#343a40","p":[[605.0,429],[605.0,196]],"d":[605,196],"b":"B2"},{"s":15,"c":"#343a40","p":[[1255.0,579],[1255.0,612],[1322,612],[1322,196]],"d":[1322,196],"b":"B2"},{"s":16,"c":"#343a40","p":[[77.0,802],[77.0,196]],"d":[77,196],"b":"B2"},{"s":17,"c":"#343a40","p":[[252.0,802],[252.0,196]],"d":[252,196],"b":"B2"},{"s":18,"c":"#343a40","p":[[427.0,802],[427.0,196]],"d":[427,196],"b":"B2"},{"s":19,"c":"#343a40","p":[[646.0,802],[646.0,736],[530,736],[530,196]],"d":[530,196],"b":"B2"},{"s":20,"c":"#343a40","p":[[912.0,802],[912.0,722],[1371,722],[1371,196]],"d":[1371,196],"b":"B2"},{"s":21,"c":"#343a40","p":[[684.0,993],[684.0,1044],[583,1044],[583,748],[542,748],[542,196]],"d":[542,196],"b":"B2"},{"s":22,"c":"#343a40","p":[[987.0,802],[987.0,760],[1383,760],[1383,196]],"d":[1383,196],"b":"B2"},{"s":23,"c":"#343a40","p":[[1473.0,802],[1473.0,196]],"d":[1473,196],"b":"B2"},{"s":24,"c":"#343a40","p":[[1552.0,802],[1552.0,196]],"d":[1552,196],"b":"B2"},{"s":25,"c":"#7c3aed","p":[[697.9,429],[697.9,252]],"d":[697.9,252],"b":"B3"},{"s":26,"c":"#7c3aed","p":[[558.0,802],[558.0,770],[472,770],[472,252]],"d":[472,252],"b":"B3"},{"s":27,"c":"#0d9488","p":[[1100.2,579],[1100.2,624],[1412,624],[1412,244]],"d":[1412,244],"b":"B4"},{"s":28,"c":"#0d9488","p":[[1358.4,802],[1358.4,244]],"d":[1358.4,244],"b":"B4"},{"s":29,"c":"#0d9488","p":[[1651.0,802],[1651.0,244]],"d":[1651,244],"b":"B4"},{"s":30,"c":"#2563eb","p":[[1131.2,579],[1131.2,636],[1424,636],[1424,284]],"d":[1424,284],"b":"B5"},{"s":31,"c":"#2563eb","p":[[1396.6,802],[1396.6,284]],"d":[1396.6,284],"b":"B5"},{"s":32,"c":"#2563eb","p":[[1618.0,802],[1618.0,284]],"d":[1618,284],"b":"B5"},{"s":33,"c":"#db2777","p":[[852.6,429],[852.6,346],[183.0,346],[183.0,802]],"d":null},{"s":34,"c":"#e11d48","p":[[821.7,429],[821.7,362],[358.0,362],[358.0,802]],"d":null},{"s":35,"c":"#b45309","p":[[697.9,579],[697.9,644],[798.0,644],[798.0,802]],"d":null},{"s":36,"c":"#d97706","p":[[728.8,579],[728.8,656],[874.0,656],[874.0,802]],"d":null},{"s":37,"c":"#9a3412","p":[[759.8,579],[759.8,668],[836.0,668],[836.0,802]],"d":null},{"s":38,"c":"#c2410c","p":[[790.7,579],[790.7,680],[760.0,680],[760.0,802]],"d":null},{"s":39,"c":"#a16207","p":[[821.7,579],[821.7,692],[722.0,692],[722.0,802]],"d":null},{"s":40,"c":"#dc2626","p":[[852.6,579],[852.6,706],[940,706],[940,1026],[836.0,1026],[836.0,993]],"d":null},{"s":41,"c":"#92400e","p":[[883.6,579],[883.6,696],[952,696],[952,1040],[874.0,1040],[874.0,993]],"d":null},{"s":42,"c":"#059669","p":[[945.5,579],[945.5,682],[1092.5,682],[1092.5,802]],"d":null},{"s":43,"c":"#15803d","p":[[914.5,579],[914.5,670],[1145.2,670],[1145.2,802]],"d":null},{"s":44,"c":"#0f766e","p":[[790.7,429],[790.7,330],[1450,330],[1450,772],[1198.0,772],[1198.0,802]],"d":null},{"s":45,"c":"#0284c7","p":[[1038.3,579],[1038.3,658],[1320.2,658],[1320.2,802]],"d":null},{"s":46,"c":"#16a34a","p":[[1162.1,579],[1162.1,646],[1434.8,646],[1434.8,802]],"d":null},{"s":47,"c":"#4f46e5","p":[[1069.3,579],[1069.3,688],[1750.0,688],[1750.0,802]],"d":null},{"s":48,"c":"#0891b2","p":[[1193.1,579],[1193.1,674],[1717.0,674],[1717.0,802]],"d":null},{"s":49,"c":"#4f46e5","p":[[1131.2,429],[1131.2,358],[1684.0,358],[1684.0,802]],"d":null},{"s":50,"c":"#6366f1","p":[[1100.2,429],[1100.2,340],[1783.0,340],[1783.0,802]],"d":null}];
+
+    const STEPS = [
+      { s:1,  bl:"1. Керамика К10-17Б (100 нФ) на макетке", a:"Шина B1 (3V3)", b:"Шина B2 (GND)", n:"Конденсатор C1 (у зоны ESP32). Неполярный." },
+      { s:2,  bl:"1. Керамика К10-17Б (100 нФ) на макетке", a:"Шина B1 (3V3)", b:"Шина B2 (GND)", n:"Конденсатор C2 (у зоны SX1276). Неполярный." },
+      { s:3,  bl:"1. Керамика К10-17Б (100 нФ) на макетке", a:"Шина B1 (3V3)", b:"Шина B2 (GND)", n:"Конденсатор C3 (у зоны PN532). Неполярный." },
+      { s:4,  bl:"1. Керамика К10-17Б (100 нФ) на макетке", a:"Шина B1 (3V3)", b:"Шина B2 (GND)", n:"Конденсатор C4 (у зоны microSD). Неполярный." },
+      { s:5,  bl:"1. Керамика К10-17Б (100 нФ) на макетке", a:"Шина B3 (KEY_OUT)", b:"Шина B2 (GND)", n:"Конденсатор C5 — фильтр дребезга кнопок AD Keyboard." },
+      { s:6,  bl:"2. Питание 3V3 → Шина B1", a:"ESP32-S3 (J1: 3V3)", b:"Шина B1 (3V3)", n:"Основной ввод 3.3V от стабилизатора ESP32." },
+      { s:7,  bl:"2. Питание 3V3 → Шина B1", a:"ИК-приёмник (VCC)", b:"Шина B1 (3V3)", n:"" },
+      { s:8,  bl:"2. Питание 3V3 → Шина B1", a:"ИК-передатчик (VCC)", b:"Шина B1 (3V3)", n:"" },
+      { s:9,  bl:"2. Питание 3V3 → Шина B1", a:"AD Keyboard (VCC)", b:"Шина B1 (3V3)", n:"СТРОГО 3.3V! От 5V сгорит вход GPIO1." },
+      { s:10, bl:"2. Питание 3V3 → Шина B1", a:"SX1276 (VCC)", b:"Шина B1 (3V3)", n:"" },
+      { s:11, bl:"2. Питание 3V3 → Шина B1", a:"PN532 V3 (VCC)", b:"Шина B1 (3V3)", n:"Строго 3.3V (чтобы на I2C не попало 5V)." },
+      { s:12, bl:"2. Питание 3V3 → Шина B1", a:"microSD (3V3)", b:"Шина B1 (3V3)", n:"" },
+      { s:13, bl:"2. Питание 3V3 → Шина B1", a:"TFT ST7789v3 (VCC)", b:"Шина B1 (3V3)", n:"" },
+      { s:14, bl:"3. Земля GND → Шина B2", a:"ESP32-S3 (J3: GND, левый верх)", b:"Шина B2 (GND)", n:"" },
+      { s:15, bl:"3. Земля GND → Шина B2", a:"ESP32-S3 (J1: GND, правый низ)", b:"Шина B2 (GND)", n:"Вторая земля — снижает помехи ВЧ." },
+      { s:16, bl:"3. Земля GND → Шина B2", a:"ИК-приёмник (GND)", b:"Шина B2 (GND)", n:"" },
+      { s:17, bl:"3. Земля GND → Шина B2", a:"ИК-передатчик (GND)", b:"Шина B2 (GND)", n:"" },
+      { s:18, bl:"3. Земля GND → Шина B2", a:"AD Keyboard (GND)", b:"Шина B2 (GND)", n:"" },
+      { s:19, bl:"3. Земля GND → Шина B2", a:"SX1276 (GND #1 у DIO5)", b:"Шина B2 (GND)", n:"1-я из 3 земель SX1276." },
+      { s:20, bl:"3. Земля GND → Шина B2", a:"SX1276 (GND #2 у MISO)", b:"Шина B2 (GND)", n:"2-я из 3 земель (на старой схеме была пропущена!)." },
+      { s:21, bl:"3. Земля GND → Шина B2", a:"SX1276 (GND #3 у ANT)", b:"Шина B2 (GND)", n:"3-я из 3 земель SX1276." },
+      { s:22, bl:"3. Земля GND → Шина B2", a:"PN532 V3 (GND)", b:"Шина B2 (GND)", n:"" },
+      { s:23, bl:"3. Земля GND → Шина B2", a:"microSD (GND)", b:"Шина B2 (GND)", n:"" },
+      { s:24, bl:"3. Земля GND → Шина B2", a:"TFT ST7789v3 (GND)", b:"Шина B2 (GND)", n:"После шага 24 прозвони B1 ↔ B2 мультиметром на отсутствие КЗ!" },
+      { s:25, bl:"4. Сигнальные шины B3, B4, B5", a:"ESP32-S3 (J3: GPIO1)", b:"Шина B3 (KEY_OUT)", n:"ADC1 — работает даже при активном Wi-Fi." },
+      { s:26, bl:"4. Сигнальные шины B3, B4, B5", a:"AD Keyboard (OUT)", b:"Шина B3 (KEY_OUT)", n:"" },
+      { s:27, bl:"4. Сигнальные шины B3, B4, B5", a:"ESP32-S3 (J1: GPIO11)", b:"Шина B4 (SPI2_MOSI)", n:"" },
+      { s:28, bl:"4. Сигнальные шины B3, B4, B5", a:"microSD (MOSI)", b:"Шина B4 (SPI2_MOSI)", n:"Держи провод коротким (≤ 8 см)." },
+      { s:29, bl:"4. Сигнальные шины B3, B4, B5", a:"TFT ST7789v3 (SDA)", b:"Шина B4 (SPI2_MOSI)", n:"Держи провод коротким (≤ 8 см)." },
+      { s:30, bl:"4. Сигнальные шины B3, B4, B5", a:"ESP32-S3 (J1: GPIO12)", b:"Шина B5 (SPI2_SCK)", n:"" },
+      { s:31, bl:"4. Сигнальные шины B3, B4, B5", a:"microSD (CLK)", b:"Шина B5 (SPI2_SCK)", n:"Держи провод коротким (≤ 8 см)." },
+      { s:32, bl:"4. Сигнальные шины B3, B4, B5", a:"TFT ST7789v3 (SCL)", b:"Шина B5 (SPI2_SCK)", n:"Держи провод коротким (≤ 8 см)." },
+      { s:33, bl:"5. Прямые провода: ИК-модули", a:"ESP32-S3 (J3: GPIO39)", b:"ИК-приёмник (OUT)", n:"" },
+      { s:34, bl:"5. Прямые провода: ИК-модули", a:"ESP32-S3 (J3: GPIO40)", b:"ИК-передатчик (DAT)", n:"Проверь SMD-транзистор на платке; если его нет — добавь 100 Ом." },
+      { s:35, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO4)", b:"SX1276 (SCK)", n:"" },
+      { s:36, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO5)", b:"SX1276 (MISO)", n:"" },
+      { s:37, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO6)", b:"SX1276 (MOSI / MOS1)", n:"" },
+      { s:38, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO7)", b:"SX1276 (NSS)", n:"" },
+      { s:39, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO15)", b:"SX1276 (REST)", n:"" },
+      { s:40, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO16)", b:"SX1276 (DIO0)", n:"" },
+      { s:41, bl:"6. Прямые провода: LoRa SX1276", a:"ESP32-S3 (J1: GPIO17)", b:"SX1276 (DIO1)", n:"Нужен для Meshtastic (RX Timeout / CAD)." },
+      { s:42, bl:"7. Прямые провода: NFC PN532 V3", a:"ESP32-S3 (J1: GPIO8)", b:"PN532 V3 (SDA)", n:"Переведи DIP на плате: 1 (SEL0) = ON, 2 (SEL1) = OFF!" },
+      { s:43, bl:"7. Прямые провода: NFC PN532 V3", a:"ESP32-S3 (J1: GPIO18)", b:"PN532 V3 (SCL)", n:"" },
+      { s:44, bl:"7. Прямые провода: NFC PN532 V3", a:"ESP32-S3 (J3: GPIO41)", b:"PN532 V3 (IRQ)", n:"Контакт RSTO оставляй свободным!" },
+      { s:45, bl:"8. Прямые провода: microSD и TFT", a:"ESP32-S3 (J1: GPIO9)", b:"microSD (CS)", n:"" },
+      { s:46, bl:"8. Прямые провода: microSD и TFT", a:"ESP32-S3 (J1: GPIO13)", b:"microSD (MISO)", n:"" },
+      { s:47, bl:"8. Прямые провода: microSD и TFT", a:"ESP32-S3 (J1: GPIO10)", b:"TFT ST7789v3 (CS)", n:"" },
+      { s:48, bl:"8. Прямые провода: microSD и TFT", a:"ESP32-S3 (J1: GPIO14)", b:"TFT ST7789v3 (DC)", n:"" },
+      { s:49, bl:"8. Прямые провода: microSD и TFT", a:"ESP32-S3 (J3: GPIO21)", b:"TFT ST7789v3 (RES)", n:"" },
+      { s:50, bl:"8. Прямые провода: microSD и TFT", a:"ESP32-S3 (J3: GPIO47)", b:"TFT ST7789v3 (BLK)", n:"Подсветка дисплея (ШИМ)." },
+      { s:51, bl:"9. Установка электролитов", a:"E1 470 мкФ (+ длинная) → B1 (3V3)", b:"E1 470 мкФ (− полоса) → B2 (GND)", n:"Между точками, где провода 3V3 и GND от ESP32 приходят на шины (шаги 6 и 14). От 6,3 В." },
+      { s:52, bl:"9. Установка электролитов", a:"E2 100 мкФ (+ длинная) → B1 (3V3)", b:"E2 100 мкФ (− полоса) → B2 (GND)", n:"Чуть правее C5 и левее провода VCC от SX1276 (шаг 10). От 6,3 В." },
+      { s:53, bl:"9. Установка электролитов", a:"E3 100 мкФ (+ длинная) → B1 (3V3)", b:"E3 100 мкФ (− полоса) → B2 (GND)", n:"Чуть правее точки, где GND от PN532 приходит на B2 (шаг 22). От 6,3 В." },
+      { s:54, bl:"9. Установка электролитов", a:"E4 100 мкФ (+ длинная) → B1 (3V3)", b:"E4 100 мкФ (− полоса) → B2 (GND)", n:"Чуть левее точки, где GND от microSD приходит на B2 (шаг 23). От 6,3 В." },
+    ];
+
+    function polyPath(pts, r = 6) {
+      const clean = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i], last = clean[clean.length - 1];
+        if (Math.abs(p[0]-last[0]) > 0.1 || Math.abs(p[1]-last[1]) > 0.1) clean.push(p);
+      }
+      let d = `M ${clean[0][0]} ${clean[0][1]}`;
+      for (let i = 1; i < clean.length - 1; i++) {
+        const [x0,y0] = clean[i-1], [x1,y1] = clean[i], [x2,y2] = clean[i+1];
+        const vx1 = x1-x0, vy1 = y1-y0, vx2 = x2-x1, vy2 = y2-y1;
+        const l1 = Math.hypot(vx1,vy1), l2 = Math.hypot(vx2,vy2);
+        const rr = Math.min(r, l1/2, l2/2);
+        if (rr < 0.5) d += ` L ${x1} ${y1}`;
+        else {
+          const ax = x1 - vx1/l1*rr, ay = y1 - vy1/l1*rr;
+          const bx = x1 + vx2/l2*rr, by = y1 + vy2/l2*rr;
+          d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${x1} ${y1} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+        }
+      }
+      const end = clean[clean.length - 1];
+      return d + ` L ${end[0]} ${end[1]}`;
+    }
+
+    function renderSVG() {
+      const out = [];
+      out.push(`<svg id="schematic-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background:#f6f7f4; display:block;">`);
+      out.push(`<defs>
+        <pattern id="dotgrid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#e2e5de"/></pattern>
+        <pattern id="perfholes" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="2.2" fill="#e6dec8" stroke="#c8bc9d" stroke-width="0.7"/></pattern>
+        <filter id="sh" x="-4%" y="-4%" width="108%" height="108%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/></filter>
+      </defs>`);
+      out.push(`<rect width="${W}" height="${H}" fill="#f6f7f4"/><rect width="${W}" height="${H}" fill="url(#dotgrid)"/>`);
+      out.push(`<text x="50" y="38" font-size="24" font-weight="800" fill="#1c2420">dESPerado · Монтажная схема Rev 1.1 (шины сверху, модули снизу)</text>`);
+      out.push(`<text x="50" y="60" font-size="13" fill="#5e6a63">Каждый узел ≥ 3 точек пайки вынесен в шину на макетке сверху. Остальные провода — строго точка-в-точку (2 пайки). Пересечения без точки — в изоляции.</text>`);
+
+      out.push(`<g filter="url(#sh)">
+        <rect x="50" y="76" width="1760" height="232" rx="12" fill="#f7f2e4" stroke="#b9a982" stroke-width="2"/>
+        <rect x="60" y="104" width="1740" height="194" rx="6" fill="url(#perfholes)" opacity="0.65"/>
+        <text x="68" y="98" font-size="13" font-weight="700" fill="#6b5b36">МНОГОТОЧЕЧНАЯ МАКЕТНАЯ ПЛАТА — ТОЛЬКО 5 ШИН И КОНДЕНСАТОРЫ (модули на неё НЕ паяются)</text>
+      </g>`);
+
+      for (const [bid, b] of Object.entries(BUSES)) {
+        out.push(`<g class="bus-group" data-bus="${bid}" style="cursor:pointer" onclick="highlightBus('${bid}')">
+          <line x1="${b.x1}" y1="${b.y}" x2="${b.x2}" y2="${b.y}" stroke="${b.color}" stroke-width="6" stroke-linecap="round"/>
+          <rect x="${b.x1+2}" y="${b.y-22}" width="${b.label.length*7.2+10}" height="17" rx="4" fill="#f7f2e4" opacity="0.94"/>
+          <text x="${b.x1+6}" y="${b.y-10}" font-size="12" font-weight="700" fill="${b.color}">${b.label}</text>
+        </g>`);
+      }
+
+      out.push(`<g id="wires-layer">`);
+      for (const w of WIRES) {
+        const d = polyPath(w.p, 6);
+        out.push(`<g class="wire-item" data-step="${w.s}" data-bus="${w.b||''}" onclick="selectStep(${w.s})">
+          <path class="wire-halo" d="${d}" fill="none" stroke="#f6f7f4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.88"/>
+          <path class="wire-stroke" d="${d}" fill="none" stroke="${w.c}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          ${w.d ? `<circle class="bus-dot" cx="${w.d[0]}" cy="${w.d[1]}" r="5" fill="${w.c}" stroke="#fff" stroke-width="1.6"/>` : ''}
+        </g>`);
+      }
+      out.push(`</g>`);
+
+      out.push(`<g id="caps-layer">`);
+      for (const c of CAPS) {
+        const y1 = BUSES[c.bt].y, y2 = BUSES[c.bb].y, ym = (y1+y2)/2;
+        out.push(`<g class="cap-item" data-step="${c.step}" data-bus="${c.bt},${c.bb}" onclick="selectStep(${c.step})">`);
+        if (c.type === "cer") {
+          out.push(`<line x1="${c.x}" y1="${y1}" x2="${c.x}" y2="${y2}" stroke="#475569" stroke-width="2.2"/>
+            <circle cx="${c.x}" cy="${y1}" r="4.6" fill="${BUSES[c.bt].color}" stroke="#fff" stroke-width="1.4"/>
+            <circle cx="${c.x}" cy="${y2}" r="4.6" fill="${BUSES[c.bb].color}" stroke="#fff" stroke-width="1.4"/>
+            <rect x="${c.x-26}" y="${ym-13}" width="52" height="26" rx="6" fill="#f59e0b" stroke="#92400e" stroke-width="1.6"/>
+            <text x="${c.x}" y="${ym-1}" text-anchor="middle" font-size="10" font-weight="800" fill="#1c1917">${c.id}</text>
+            <text x="${c.x}" y="${ym+10}" text-anchor="middle" font-size="9" font-weight="600" fill="#451a03">${c.val}</text>`);
+        } else {
+          out.push(`<title>${c.id} · ${c.note}</title>
+            <line x1="${c.x}" y1="${y1}" x2="${c.x}" y2="${y2}" stroke="#64748b" stroke-width="2" stroke-dasharray="3,2"/>
+            <circle cx="${c.x}" cy="${y1}" r="4.6" fill="#fff" stroke="#d63031" stroke-width="2"/>
+            <circle cx="${c.x}" cy="${y2}" r="4.6" fill="#fff" stroke="#343a40" stroke-width="2"/>
+            <rect x="${c.x-24}" y="${ym-14}" width="48" height="28" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,2"/>
+            <text x="${c.x}" y="${ym-1}" text-anchor="middle" font-size="10" font-weight="800" fill="#334155">${c.id}</text>
+            <text x="${c.x}" y="${ym+10}" text-anchor="middle" font-size="9" font-weight="600" fill="#475569">${c.val}</text>
+            <text x="${c.x+9}" y="${y1+13}" font-size="11" font-weight="900" fill="#d63031">+</text>
+            <text x="${c.x+9}" y="${y2-5}" font-size="12" font-weight="900" fill="#343a40">−</text>`);
+        }
+        out.push(`</g>`);
+      }
+      out.push(`</g>`);
+
+      const {x:ex, y:ey, w:ew, h:eh} = ESP;
+      out.push(`<g filter="url(#sh)">
+        <rect x="${ex}" y="${ey}" width="${ew}" height="${eh}" rx="12" fill="#182722" stroke="#0d1613" stroke-width="2.5"/>
+        <rect x="${ex+8}" y="${ey+48}" width="54" height="82" rx="4" fill="#13201b" stroke="#2c443c"/>
+        <path d="M ${ex+18} ${ey+118} V ${ey+62} H ${ex+30} V ${ey+110} H ${ex+42} V ${ey+62} H ${ex+54} V ${ey+92}" fill="none" stroke="#c8a855" stroke-width="3" stroke-linecap="round"/>
+        <rect x="${ex+72}" y="${ey+45}" width="190" height="88" rx="6" fill="#d8dee3" stroke="#9aa5ae" stroke-width="2"/>
+        <text x="${ex+167}" y="${ey+82}" text-anchor="middle" font-size="20" font-weight="800" fill="#1e293b">ESP32-S3</text>
+        <text x="${ex+167}" y="${ey+104}" text-anchor="middle" font-size="12" font-weight="600" fill="#475569">DevKitC-1 · N16R8</text>
+        <text x="${ex+167}" y="${ey+120}" text-anchor="middle" font-size="10" fill="#64748b">16MB Flash · 8MB PSRAM</text>
+        <text x="${ex+380}" y="${ey+55}" text-anchor="middle" font-size="11" font-weight="700" fill="#94a3b8">▲ Верхний ряд J3</text>
+        <rect x="${ex+288}" y="${ey+68}" width="188" height="40" rx="6" fill="#27191b" stroke="#7f1d1d"/>
+        <text x="${ex+382}" y="${ey+85}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fca5a5">GPIO 35, 36, 37 — PSRAM!</text>
+        <text x="${ex+382}" y="${ey+100}" text-anchor="middle" font-size="9.5" fill="#fecaca">Не подключать (заняты N16R8)</text>
+        <text x="${ex+380}" y="${ey+132}" text-anchor="middle" font-size="11" font-weight="700" fill="#94a3b8">▼ Нижний ряд J1</text>
+        <rect x="${ex+ew-36}" y="${ey+52}" width="38" height="28" rx="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+        <text x="${ex+ew-46}" y="${ey+70}" text-anchor="end" font-size="10" font-weight="700" fill="#cbd5e1">USB</text>
+        <rect x="${ex+ew-36}" y="${ey+98}" width="38" height="28" rx="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+        <text x="${ex+ew-46}" y="${ey+116}" text-anchor="end" font-size="10" font-weight="700" fill="#cbd5e1">UART</text>
+        <text x="${ex+ew-95}" y="${ey+94}" text-anchor="middle" font-size="10" font-weight="700" fill="#fbbf24">5V USB →</text>`);
+      const pitch = (ew - 110) / 21;
+      J3_PINS.forEach((p, i) => {
+        const px = ex + 55 + i * pitch, py = ey + 14;
+        const used = ESP_USED_J3.has(p), forb = ESP_FORB.has(p);
+        const lbl = p.startsWith("G") ? "G" : p;
+        out.push(`<circle cx="${px.toFixed(1)}" cy="${py}" r="5.5" fill="${used?'#facc15':(forb?'#475569':'#64748b')}" stroke="#0f172a" stroke-width="1.4"/>
+          <circle cx="${px.toFixed(1)}" cy="${py}" r="2.2" fill="#182722"/>
+          <text x="${px.toFixed(1)}" y="${py+17}" text-anchor="middle" font-size="10" font-weight="${used?800:500}" fill="${used?'#fff':(forb?'#f87171':'#94a3b8')}">${lbl}</text>`);
+      });
+      J1_PINS.forEach((p, i) => {
+        const px = ex + 55 + i * pitch, py = ey + eh - 14;
+        const used = ESP_USED_J1.has(p), forb = ESP_FORB.has(p);
+        const lbl = p.startsWith("G") ? "G" : (p.startsWith("3V3") ? "3V3" : p);
+        out.push(`<circle cx="${px.toFixed(1)}" cy="${py}" r="5.5" fill="${used?'#facc15':(forb?'#475569':'#64748b')}" stroke="#0f172a" stroke-width="1.4"/>
+          <circle cx="${px.toFixed(1)}" cy="${py}" r="2.2" fill="#182722"/>
+          <text x="${px.toFixed(1)}" y="${py-11}" text-anchor="middle" font-size="10" font-weight="${used?800:500}" fill="${used?'#fff':(forb?'#f87171':'#94a3b8')}">${lbl}</text>`);
+      });
+      out.push(`</g>`);
+
+      for (const m of MODULES) {
+        const {x:mx, y:my, w:mw, h:mh} = m;
+        out.push(`<g filter="url(#sh)"><rect x="${mx}" y="${my}" width="${mw}" height="${mh}" rx="10" fill="${m.bg}" stroke="${m.accent}" stroke-width="2"/>`);
+        if (m.id === "IR_RX") {
+          out.push(`<rect x="${mx+42}" y="${my+65}" width="66" height="66" rx="8" fill="#0f172a" stroke="#475569"/><circle cx="${mx+75}" cy="${my+98}" r="19" fill="#1e293b" stroke="#64748b" stroke-width="2"/><circle cx="${mx+75}" cy="${my+98}" r="8" fill="#020617"/>`);
+        } else if (m.id === "IR_TX") {
+          out.push(`<rect x="${mx+55}" y="${my+68}" width="40" height="58" rx="20" fill="#a5b4fc" fill-opacity="0.35" stroke="#c7d2fe" stroke-width="2"/><circle cx="${mx+75}" cy="${my+90}" r="10" fill="#818cf8" opacity="0.6"/><text x="${mx+75}" y="${my+152}" text-anchor="middle" font-size="10" fill="#cbd5e1">38 кГц TX</text>`);
+        } else if (m.id === "KEY") {
+          [[88,78],[88,122],[46,122],[130,122],[88,166]].forEach(([dx,dy]) => {
+            out.push(`<rect x="${mx+dx-14}" y="${my+dy-14}" width="28" height="28" rx="4" fill="#cbd5e1" stroke="#475569"/><circle cx="${mx+dx}" cy="${my+dy}" r="8" fill="#1e293b"/>`);
+          });
+        } else if (m.id === "LORA") {
+          out.push(`<rect x="${mx+105}" y="${my+62}" width="96" height="86" rx="6" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+            <text x="${mx+153}" y="${my+102}" text-anchor="middle" font-size="14" font-weight="800" fill="#e2e8f0">SX1276</text>
+            <text x="${mx+153}" y="${my+120}" text-anchor="middle" font-size="10" fill="#94a3b8">868 MHz</text>`);
+          const ax = mx + 22, ay = my + mh - 12;
+          out.push(`<path d="M ${ax} ${ay+6} V ${ay+38} H ${ax-36} l -6 -6 l -6 12 l -6 -12 l -6 12" fill="none" stroke="#d97706" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="${ax-22}" y="${ay+56}" text-anchor="middle" font-size="10" font-weight="700" fill="#b45309">Антенна 868 МГц</text>`);
+        } else if (m.id === "NFC") {
+          for (let k=0;k<3;k++) out.push(`<rect x="${mx+10+k*5}" y="${my+42+k*4}" width="${mw-20-k*10}" height="${mh-56-k*8}" rx="8" fill="none" stroke="#f5b7b1" stroke-width="1.2" opacity="0.55"/>`);
+          out.push(`<rect x="${mx+92}" y="${my+92}" width="64" height="64" rx="4" fill="#18181b" stroke="#52525b"/><text x="${mx+124}" y="${my+128}" text-anchor="middle" font-size="12" font-weight="800" fill="#f4f4f5">PN532</text>
+            <rect x="${mx+174}" y="${my+60}" width="54" height="36" rx="4" fill="#18181b" stroke="#fca5a5"/>
+            <text x="${mx+201}" y="${my+74}" text-anchor="middle" font-size="9" font-weight="700" fill="#fde047">1:ON</text>
+            <text x="${mx+201}" y="${my+89}" text-anchor="middle" font-size="9" font-weight="700" fill="#cbd5e1">2:OFF</text>
+            <text x="${mx+128}" y="${my+198}" text-anchor="middle" font-size="10" fill="#fecaca">RSTO — НЕ ПОДКЛЮЧАТЬ</text>`);
+        } else if (m.id === "SD") {
+          out.push(`<rect x="${mx+52}" y="${my+64}" width="130" height="114" rx="6" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/><rect x="${mx+72}" y="${my+164}" width="90" height="22" rx="3" fill="#334155"/><text x="${mx+117}" y="${my+124}" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">microSD</text>`);
+        } else if (m.id === "TFT") {
+          out.push(`<rect x="${mx+26}" y="${my+54}" width="${mw-52}" height="${mh-72}" rx="10" fill="#0f172a" stroke="#60a5fa" stroke-width="2"/><text x="${mx+mw/2}" y="${my+128}" text-anchor="middle" font-size="18" font-weight="800" fill="#e2e8f0">240 × 280</text><text x="${mx+mw/2}" y="${my+150}" text-anchor="middle" font-size="12" fill="#93c5fd">ST7789v3 · 1.69"</text>`);
+        }
+        if (m.pt.length) {
+          const step = (mw - 44) / Math.max(1, m.pt.length - 1);
+          m.pt.forEach((p, i) => {
+            const px = mx + 22 + i * step, py = my + 12;
+            const used = p !== "DIO5";
+            const disp = p.startsWith("GND") ? "GND" : p;
+            out.push(`<circle cx="${px.toFixed(1)}" cy="${py}" r="5" fill="${used?'#facc15':'#64748b'}" stroke="#0f172a" stroke-width="1.4"/><text x="${px.toFixed(1)}" y="${py+17}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${used?'#fff':'#94a3b8'}">${disp}</text>`);
+          });
+        }
+        if (m.pb.length) {
+          const step = (mw - 44) / Math.max(1, m.pb.length - 1);
+          m.pb.forEach((p, i) => {
+            const px = mx + 22 + i * step, py = my + mh - 12;
+            const used = ["GND3","VCC","DIO0","DIO1","ANT"].includes(p);
+            const disp = p.startsWith("GND") ? "GND" : p;
+            out.push(`<circle cx="${px.toFixed(1)}" cy="${py}" r="5" fill="${used?'#facc15':'#64748b'}" stroke="#0f172a" stroke-width="1.4"/><text x="${px.toFixed(1)}" y="${py-10}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${used?'#fff':'#94a3b8'}">${disp}</text>`);
+          });
+        }
+        const cyLbl = m.id === "LORA" ? my + mh + 54 : my + mh + 22;
+        out.push(`<text x="${mx+mw/2}" y="${cyLbl}" text-anchor="middle" font-size="15" font-weight="800" fill="#1c2420">${m.title}</text>
+          <text x="${mx+mw/2}" y="${cyLbl+17}" text-anchor="middle" font-size="11.5" fill="#5e6a63">${m.sub}</text></g>`);
+      }
+
+      out.push(`<g id="pulse-layer" pointer-events="none"></g></svg>`);
+      document.getElementById("svg-host").innerHTML = out.join("");
+    }
+
+    let currentStep = null;
+    let zoom = 0.65;
+    const STORAGE_KEY = "desperado_solder_done_local_v1";
+    let doneSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
+
+    function toggleTheme() {
+      document.body.classList.toggle("dark");
+      localStorage.setItem("desperado_theme", document.body.classList.contains("dark") ? "dark" : "light");
+    }
+    if (localStorage.getItem("desperado_theme") === "dark") document.body.classList.add("dark");
+
+    function saveDone() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...doneSet]));
+      updateProgressUI();
+    }
+
+    function updateProgressUI() {
+      const n = doneSet.size;
+      document.getElementById("progress-badge").textContent = `${n} / 54 спаяно`;
+      document.getElementById("progress-bar").style.width = `${(n/54*100).toFixed(1)}%`;
+      if (currentStep) {
+        const btn = document.getElementById("banner-done-btn");
+        const isDone = doneSet.has(currentStep);
+        btn.textContent = isDone ? "✓ Спаяно" : "Отметить спаянным";
+        btn.style.background = isDone ? "var(--success)" : "";
+        btn.style.color = isDone ? "#fff" : "";
+        btn.style.borderColor = isDone ? "var(--success)" : "";
+      }
+      STEPS.forEach(st => {
+        const el = document.getElementById(`step-card-${st.s}`);
+        const cb = document.getElementById(`step-cb-${st.s}`);
+        if (cb) cb.checked = doneSet.has(st.s);
+        if (el) el.classList.toggle("done", doneSet.has(st.s));
+      });
+    }
+
+    function renderStepsList() {
+      const container = document.getElementById("steps-list");
+      const groups = new Map();
+      STEPS.forEach(st => {
+        if (!groups.has(st.bl)) groups.set(st.bl, []);
+        groups.get(st.bl).push(st);
+      });
+      let html = "";
+      for (const [blockName, items] of groups.entries()) {
+        html += `<div class="block-title">${blockName}</div>`;
+        for (const st of items) {
+          html += `<div id="step-card-${st.s}" class="step-card" onclick="selectStep(${st.s})">
+            <input id="step-cb-${st.s}" type="checkbox" onclick="event.stopPropagation(); toggleDone(${st.s})" />
+            <div style="min-width:0;flex:1">
+              <div class="step-num">Шаг ${st.s}</div>
+              <div class="step-route">${st.a} <span style="opacity:.55">⇄</span> ${st.b}</div>
+              ${st.n ? `<div class="step-note">${st.n}</div>` : ''}
+            </div>
+          </div>`;
+        }
+      }
+      container.innerHTML = html;
+      updateProgressUI();
+    }
+
+    function toggleDone(s) {
+      if (doneSet.has(s)) doneSet.delete(s); else doneSet.add(s);
+      saveDone();
+    }
+    function toggleDoneCurrent() { if (currentStep) toggleDone(currentStep); }
+    function resetProgress() { doneSet.clear(); saveDone(); }
+
+    function clearHighlight() {
+      document.querySelectorAll(".wire-item, .cap-item").forEach(el => {
+        el.classList.remove("dimmed", "active-wire", "active-cap");
+      });
+      document.getElementById("pulse-layer").innerHTML = "";
+    }
+
+    function showAll() {
+      currentStep = null;
+      clearHighlight();
+      document.getElementById("active-banner").classList.remove("show");
+      document.querySelectorAll(".step-card").forEach(el => el.classList.remove("selected"));
+    }
+
+    function highlightBus(busId) {
+      currentStep = null;
+      document.getElementById("active-banner").classList.remove("show");
+      document.querySelectorAll(".step-card").forEach(el => el.classList.remove("selected"));
+      document.querySelectorAll(".wire-item, .cap-item").forEach(el => {
+        const b = (el.dataset.bus || "").split(",");
+        const match = b.includes(busId);
+        el.classList.toggle("dimmed", !match);
+        el.classList.toggle("active-wire", match && el.classList.contains("wire-item"));
+        el.classList.toggle("active-cap", match && el.classList.contains("cap-item"));
+      });
+      document.getElementById("pulse-layer").innerHTML = "";
+    }
+
+    function selectStep(stepNum) {
+      currentStep = stepNum;
+      const st = STEPS.find(x => x.s === stepNum);
+      if (!st) return;
+
+      document.querySelectorAll(".wire-item, .cap-item").forEach(el => {
+        const match = Number(el.dataset.step) === stepNum;
+        el.classList.toggle("dimmed", !match);
+        el.classList.toggle("active-wire", match && el.classList.contains("wire-item"));
+        el.classList.toggle("active-cap", match && el.classList.contains("cap-item"));
+      });
+
+      const pulse = document.getElementById("pulse-layer");
+      let p1, p2, col = "#eab308";
+      const w = WIRES.find(x => x.s === stepNum);
+      if (w) { p1 = w.p[0]; p2 = w.p[w.p.length - 1]; col = w.c; }
+      else {
+        const c = CAPS.find(x => x.step === stepNum);
+        if (c) { p1 = [c.x, BUSES[c.bt].y]; p2 = [c.x, BUSES[c.bb].y]; col = "#f59e0b"; }
+      }
+      if (p1 && p2) {
+        pulse.innerHTML = [p1, p2].map(([px, py]) =>
+          `<circle cx="${px}" cy="${py}" r="10" fill="none" stroke="${col}" stroke-width="3" class="pulse-ring"/>
+           <circle cx="${px}" cy="${py}" r="6.5" fill="${col}" stroke="#fff" stroke-width="2"/>`
+        ).join("");
+      }
+
+      document.getElementById("active-banner").classList.add("show");
+      document.getElementById("banner-step").textContent = `Шаг ${st.s} / 54`;
+      document.getElementById("banner-block").textContent = st.bl;
+      document.getElementById("banner-route").textContent = `${st.a}  ⇄  ${st.b}`;
+      document.getElementById("banner-note").textContent = st.n || "Спаяй эти два контакта одним проводом.";
+
+      document.querySelectorAll(".step-card").forEach(el => el.classList.remove("selected"));
+      const card = document.getElementById(`step-card-${stepNum}`);
+      if (card) {
+        card.classList.add("selected");
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      updateProgressUI();
+    }
+
+    function setZoom(z) {
+      zoom = Math.max(0.3, Math.min(2.2, z));
+      document.getElementById("svg-host").style.transform = `scale(${zoom})`;
+      document.getElementById("zoom-label").textContent = `${Math.round(zoom * 100)}%`;
+    }
+
+    function fitView() {
+      const wrap = document.getElementById("canvas-wrap");
+      const zx = (wrap.clientWidth - 24) / W;
+      const zy = (wrap.clientHeight - 24) / H;
+      setZoom(Math.min(zx, zy, 1.0));
+      wrap.scrollLeft = 0; wrap.scrollTop = 0;
+    }
+
+    const wrap = document.getElementById("canvas-wrap");
+    let dragging = false, sx = 0, sy = 0, sl = 0, st0 = 0;
+    wrap.addEventListener("mousedown", e => {
+      if (e.target.closest(".wire-item, .cap-item, .bus-group")) return;
+      dragging = true; wrap.classList.add("grabbing");
+      sx = e.clientX; sy = e.clientY; sl = wrap.scrollLeft; st0 = wrap.scrollTop;
+    });
+    window.addEventListener("mouseup", () => { dragging = false; wrap.classList.remove("grabbing"); });
+    window.addEventListener("mousemove", e => {
+      if (!dragging) return;
+      wrap.scrollLeft = sl - (e.clientX - sx);
+      wrap.scrollTop = st0 - (e.clientY - sy);
+    });
+
+    window.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight" && currentStep) selectStep(Math.min(54, currentStep + 1));
+      if (e.key === "ArrowLeft" && currentStep) selectStep(Math.max(1, currentStep - 1));
+      if (e.key === "Escape") showAll();
+    });
+
+    renderSVG();
+    renderStepsList();
+    setTimeout(fitView, 40);
+  </script>
+</body>
+</html>
