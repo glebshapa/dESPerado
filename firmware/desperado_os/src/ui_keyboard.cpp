@@ -122,14 +122,13 @@ bool uiKeyboard(const char* title, String& outText, int maxLen, bool maskInput) 
       } else {
         disp = buf;
       }
-      disp = utf8Tail(disp, 30);
-      if (cursorOn) disp += "|";
-      uiText(12, 51, disp, COL_TEXT, u8g2_font_6x13B_t_cyrillic);
-
       String meta = String(LAYOUTS[lay].badge) + " " + String(utf8CharCount(buf)) + "/" + String(maxLen);
-      u8f.setFont(u8g2_font_6x13_t_cyrillic);
+      u8f.setFont(UI_FONT);
       int mw = u8f.getUTF8Width(meta.c_str());
-      uiText(SCREEN_W - 10 - mw, 51, meta, COL_MUTED, u8g2_font_6x13_t_cyrillic);
+      disp = utf8Tail(disp, (SCREEN_W - 40 - mw) / 9);
+      if (cursorOn) disp += "|";
+      uiText(12, 52, disp, COL_TEXT, UI_FONT);
+      uiText(SCREEN_W - 10 - mw, 52, meta, COL_MUTED, UI_FONT);
 
       // Ряды символов 0..2 (y=68..167)
       for (int r = 0; r < 3; r++) {
@@ -146,9 +145,9 @@ bool uiKeyboard(const char* title, String& outText, int maxLen, bool maskInput) 
           canvas->fillRoundRect(x + 1, y, kw - 2, 30, 5, sel ? COL_ACCENT : COL_CARD);
           canvas->drawRoundRect(x + 1, y, kw - 2, 30, 5, sel ? COL_TEXT : COL_BORDER);
           const char* ch = keyAt(lay, r, c);
-          u8f.setFont(u8g2_font_6x13B_t_cyrillic);
+          u8f.setFont(UI_FONT);
           int cw = u8f.getUTF8Width(ch);
-          uiText(x + (kw - cw) / 2, y + 20, ch, sel ? COL_BG : COL_TEXT, u8g2_font_6x13B_t_cyrillic);
+          uiText(x + (kw - cw) / 2, y + 20, ch, sel ? COL_BG : COL_TEXT, UI_FONT);
         }
       }
 
@@ -186,13 +185,13 @@ bool uiKeyboard(const char* title, String& outText, int maxLen, bool maskInput) 
         }
         canvas->fillRoundRect(ax, ay, actW[i], 30, 5, bg);
         canvas->drawRoundRect(ax, ay, actW[i], 30, 5, br);
-        u8f.setFont(u8g2_font_6x13B_t_cyrillic);
+        u8f.setFont(UI_FONT);
         int lw = u8f.getUTF8Width(actLbl[i]);
-        uiText(ax + (actW[i] - lw) / 2, ay + 20, actLbl[i], fg, u8g2_font_6x13B_t_cyrillic);
+        uiText(ax + (actW[i] - lw) / 2, ay + 20, actLbl[i], fg, UI_FONT);
         ax += actW[i] + 2;
       }
 
-      uiFooter("▲▼◄► Клавиша · OK Ввод · [ОТМ] Отмена");
+      uiFooter("Стрелки выбор · OK ввод");
       uiFlush();
     }
 

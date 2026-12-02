@@ -8,3 +8,4 @@ void appIrRun();
 void appToolsRun();
 void appDiagRun();
 void appSettingsRun();
+void appGamesRun();

@@ -191,16 +191,42 @@ bool uiSaveScreenCorners(const ScreenCorners& corners) {
 
 void uiText(int x, int y, const String& s, uint16_t color, const uint8_t* font) {
   if (!canvas) return;
-  u8f.setFont(font ? font : u8g2_font_6x13_t_cyrillic);
+  u8f.setFont(font ? font : UI_FONT);
   u8f.setFontMode(1);
   u8f.setForegroundColor(color);
-  u8f.setCursor(x, y);
-  u8f.print(s);
+  const char* text = s.c_str();
+  while (*text) {
+    // The Cyrillic bitmap font omits the direction triangles used for button hints.
+    const bool triangle = uint8_t(text[0]) == 0xE2 &&
+                          (uint8_t(text[1]) == 0x96 || uint8_t(text[1]) == 0x97);
+    const int glyph = triangle ? (uint8_t(text[1]) << 8) | uint8_t(text[2]) : 0;
+    if (glyph == 0x96B2 || glyph == 0x96BC || glyph == 0x9780 || glyph == 0x96BA || glyph == 0x9784) {
+      const int dx = glyph == 0x96BA ? 1 : (glyph == 0x9780 || glyph == 0x9784 ? -1 : 0);
+      const int dy = glyph == 0x96B2 ? -1 : (glyph == 0x96BC ? 1 : 0);
+      int cx = x + 4, cy = y - 5;
+      canvas->fillTriangle(cx + dx*4, cy + dy*4, cx - dx*3 + dy*4, cy - dy*3 + dx*4,
+                           cx - dx*3 - dy*4, cy - dy*3 - dx*4, color);
+      x += 9;
+      text += 3;
+    } else {
+      int end = 1;
+      while (text[end] && uint8_t(text[end]) != 0xE2) ++end;
+      u8f.setCursor(x, y);
+      for (int i = 0; i < end; ++i) u8f.write(uint8_t(text[i]));
+      int next = u8f.getCursorX();
+      if (!font || font == UI_FONT) {
+        u8f.setCursor(x + 1, y);
+        for (int i = 0; i < end; ++i) u8f.write(uint8_t(text[i]));
+      }
+      x = next;
+      text += end;
+    }
+  }
 }
 
 void uiTextCenter(int y, const String& s, uint16_t color, const uint8_t* font) {
   if (!canvas) return;
-  const uint8_t* f = font ? font : u8g2_font_6x13B_t_cyrillic;
+  const uint8_t* f = font ? font : UI_FONT;
   u8f.setFont(f);
   int w = u8f.getUTF8Width(s.c_str());
   int x = (SCREEN_W - w) / 2;
@@ -213,32 +239,15 @@ void uiBegin(const char* title, uint16_t accent) {
   canvas->fillScreen(COL_BG);
   canvas->fillRect(0, 0, SCREEN_W, 28, COL_HEADER);
   canvas->fillRect(0, 27, SCREEN_W, 2, accent);
-  uiText(8, 19, title, COL_TEXT, u8g2_font_6x13B_t_cyrillic);
-
-  int rx = SCREEN_W - 6;
-  u8f.setFont(u8g2_font_6x13_t_cyrillic);
-
-  const char* pwrTag = SAFE_NO_ELECTROLYTICS ? "SAFE" : "FULL";
-  uint16_t pwrCol = SAFE_NO_ELECTROLYTICS ? COL_YELLOW : COL_GREEN;
-  rx -= u8f.getUTF8Width(pwrTag);
-  uiText(rx, 18, pwrTag, pwrCol, u8g2_font_6x13_t_cyrillic);
-
-  const char* sdTag = hw.sdReady ? "SD" : "--";
-  rx -= (u8f.getUTF8Width(sdTag) + 7);
-  uiText(rx, 18, sdTag, hw.sdReady ? COL_GREEN : COL_MUTED, u8g2_font_6x13_t_cyrillic);
-
-  if (hw.wifiConnected) {
-    const char* wfTag = "WF";
-    rx -= (u8f.getUTF8Width(wfTag) + 7);
-    uiText(rx, 18, wfTag, COL_ACCENT, u8g2_font_6x13_t_cyrillic);
-  }
+  // Keep the entire header available for the title; hardware status has its own screen.
+  uiText(8, 20, utf8Clip(title, 29), COL_TEXT, UI_FONT);
 }
 
 void uiFooter(const char* hint) {
   if (!canvas) return;
   canvas->fillRect(0, SCREEN_H - 20, SCREEN_W, 20, COL_HEADER);
   canvas->drawFastHLine(0, SCREEN_H - 20, SCREEN_W, COL_BORDER);
-  uiText(6, SCREEN_H - 6, hint, COL_MUTED, u8g2_font_6x13_t_cyrillic);
+  uiText(6, SCREEN_H - 5, hint, COL_TEXT, UI_FONT);
 }
 
 void uiFlush(const ScreenCorners* preview) {
@@ -275,9 +284,9 @@ void uiToast(const char* line1, const char* line2, uint16_t color, uint16_t ms) 
   canvas->fillRoundRect(bx, by, bw, bh, 8, COL_CARD);
   canvas->drawRoundRect(bx, by, bw, bh, 8, color);
   canvas->drawRoundRect(bx + 1, by + 1, bw - 2, bh - 2, 7, color);
-  uiTextCenter(by + 27, line1, color, u8g2_font_6x13B_t_cyrillic);
+  uiTextCenter(by + 27, line1, color, UI_FONT);
   if (line2 && line2[0]) {
-    uiTextCenter(by + 48, line2, COL_TEXT, u8g2_font_6x13_t_cyrillic);
+    uiTextCenter(by + 48, line2, COL_TEXT, UI_FONT);
   }
   uiFlush();
   delay(ms);
@@ -290,18 +299,18 @@ bool uiConfirm(const char* title, const char* line1, const char* line2) {
     int bx = 24, by = 56, bw = SCREEN_W - 48, bh = 122;
     canvas->fillRoundRect(bx, by, bw, bh, 8, COL_CARD);
     canvas->drawRoundRect(bx, by, bw, bh, 8, COL_YELLOW);
-    uiTextCenter(by + 22, title, COL_YELLOW, u8g2_font_6x13B_t_cyrillic);
-    uiTextCenter(by + 46, line1, COL_TEXT, u8g2_font_6x13_t_cyrillic);
-    if (line2 && line2[0]) uiTextCenter(by + 64, line2, COL_MUTED, u8g2_font_6x13_t_cyrillic);
+    uiTextCenter(by + 22, title, COL_YELLOW, UI_FONT);
+    uiTextCenter(by + 46, line1, COL_TEXT, UI_FONT);
+    if (line2 && line2[0]) uiTextCenter(by + 64, line2, COL_MUTED, UI_FONT);
 
     int yBtn = by + 84;
     canvas->fillRoundRect(bx + 18, yBtn, 86, 26, 5, sel == 0 ? COL_CARD_SEL : COL_BG);
     canvas->drawRoundRect(bx + 18, yBtn, 86, 26, 5, sel == 0 ? COL_ACCENT : COL_BORDER);
-    uiText(bx + 46, yBtn + 17, "Нет", sel == 0 ? COL_TEXT : COL_MUTED, u8g2_font_6x13B_t_cyrillic);
+    uiText(bx + 46, yBtn + 17, "Нет", sel == 0 ? COL_TEXT : COL_MUTED, UI_FONT);
 
     canvas->fillRoundRect(bx + bw - 104, yBtn, 86, 26, 5, sel == 1 ? 0x6000 : COL_BG);
     canvas->drawRoundRect(bx + bw - 104, yBtn, 86, 26, 5, sel == 1 ? COL_RED : COL_BORDER);
-    uiText(bx + bw - 72, yBtn + 17, "Да", sel == 1 ? COL_RED : COL_MUTED, u8g2_font_6x13B_t_cyrillic);
+    uiText(bx + bw - 72, yBtn + 17, "Да", sel == 1 ? COL_RED : COL_MUTED, UI_FONT);
     uiFlush();
 
     KeyId k = inputPoll();
@@ -588,7 +597,7 @@ static void drawBootFrame(float phase, int progressPct, const char* statusText,
   canvas->fillRect((SCREEN_W - lineW) / 2, 114, lineW, 2, COL_ACCENT);
 
   if (phase >= 0.7f) {
-    uiTextCenter(133, String("OS v") + FW_VERSION + " · LoRa · NFC · WiFi · IR", COL_MUTED, u8g2_font_6x13_t_cyrillic);
+    uiTextCenter(133, String("dESPerado OS ") + FW_VERSION, COL_MUTED, UI_FONT);
   }
 
   // 4 индикатора чипов: [PSRAM] [SD] [LoRa] [NFC]
@@ -601,9 +610,9 @@ static void drawBootFrame(float phase, int progressPct, const char* statusText,
       uint16_t fc = states[i] == 1 ? COL_GREEN : (states[i] == -1 ? COL_YELLOW : COL_MUTED);
       canvas->fillRoundRect(px, 150, 56, 20, 4, COL_CARD);
       canvas->drawRoundRect(px, 150, 56, 20, 4, bc);
-      u8f.setFont(u8g2_font_6x13_t_cyrillic);
+      u8f.setFont(UI_FONT);
       int lw = u8f.getUTF8Width(labels[i]);
-      uiText(px + (56 - lw) / 2, 164, labels[i], fc, u8g2_font_6x13_t_cyrillic);
+      uiText(px + (56 - lw) / 2, 164, labels[i], fc, UI_FONT);
       px += 62;
     }
 
@@ -612,7 +621,7 @@ static void drawBootFrame(float phase, int progressPct, const char* statusText,
     int fillW = (SCREEN_W - 38) * constrain(progressPct, 0, 100) / 100;
     if (fillW > 2) canvas->fillRoundRect(19, 181, fillW, 8, 3, COL_ACCENT);
     uiTextCenter(208, statusText, SAFE_NO_ELECTROLYTICS && progressPct >= 100 ? COL_YELLOW : COL_MUTED,
-                 u8g2_font_6x13_t_cyrillic);
+                 UI_FONT);
   }
   uiFlush();
 }
@@ -667,7 +676,8 @@ void hwInitAll() {
     tft.fillScreen(ST77XX_BLACK);
     tft.setCursor(8, 24);
     tft.setTextColor(ST77XX_RED);
-    tft.print("Framebuffer allocation failed");
+    tft.setTextSize(2);
+    tft.print("Framebuffer error");
     return;
   }
   u8f.begin(*canvas);

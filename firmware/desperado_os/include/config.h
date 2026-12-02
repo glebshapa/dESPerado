@@ -7,7 +7,7 @@
 // Альбомная ориентация 280x240 (rotation=1: старый верх -> лево)
 // Управление 100% с 5 кнопок AD Keyboard (без кнопки BOOT!)
 // ============================================================
-#define FW_VERSION "2.5.0"
+#define FW_VERSION "3.0.0"
 
 // Безопасный режим до впайки электролитов E1 (470мкФ) и E2-E4 (100мкФ):
 // 1 = мощность LoRa TX ограничена +2 dBm, яркость по умолчанию 60%
@@ -63,9 +63,9 @@
 #define COL_BORDER      0x2A69  // рамка
 #define COL_HEADER      0x1147  // шапка
 #define COL_TEXT        0xF7BE  // основной белый
-#define COL_MUTED       0x94B2  // приглушённый серый
+#define COL_MUTED       0xCE79  // приглушённый серый
 #define COL_ACCENT      0x269D  // бирюзовый акцент
-#define COL_GREEN       0x368F  // успех / PASS
+#define COL_GREEN       0x77F4  // успех / PASS
 #define COL_YELLOW      0xFDE4  // предупреждение
 #define COL_RED         0xF38E  // ошибка / отмена
 #define COL_ORANGE      0xFC84  // LoRa

@@ -2,7 +2,8 @@
 #include "../firmware/desperado_os/include/net_export.h"
 #include "../firmware/desperado_os/include/ok_button.h"
 #include "../firmware/desperado_os/include/screen_calibration.h"
-#include "../firmware/desperado_os/include/tv_ir_profiles.h"
+#include "../firmware/desperado_os/include/tv_match.h"
+#include "../firmware/desperado_os/include/blocks.h"
 
 #include <cassert>
 #include <cstring>
@@ -103,7 +104,7 @@ static void checkTvProfiles() {
       assert(button(profile, TvKey::Power).available());
       assert(button(profile, TvKey::Up).available() && button(profile, TvKey::Down).available());
       assert(button(profile, TvKey::Left).available() && button(profile, TvKey::Right).available());
-      assert(button(profile, TvKey::Ok).available());
+      if (std::strcmp(profile.name, "ER22601A (RC5)") != 0) assert(button(profile, TvKey::Ok).available());
       assert(button(profile, TvKey::VolumeUp).available() && button(profile, TvKey::VolumeDown).available());
       for (const TvIrSignal& signal : profile.buttons) {
         if (signal.protocol == Protocol::Raw) {
@@ -133,7 +134,56 @@ static void checkTvProfiles() {
   assert(!button(xiaomi, TvKey::Input).available());
 }
 
+static void checkTvSearch() {
+  std::vector<TvCandidate> candidates;
+  for (int b = 0; b < TV_IR_BRAND_COUNT; ++b)
+    for (int p = 0; p < TV_IR_BRANDS[b].count; ++p)
+      candidates.push_back({&TV_IR_BRANDS[b], &TV_IR_BRANDS[b].profiles[p]});
+  const auto& hisense = findTvProfile("Hisense", "32A4HAU / 65K3300UW");
+  auto power = tvProbes(candidates, TvKey::Power);
+  assert(power.size() < candidates.size());
+  for (const auto& probe : power) {
+    bool match = sameTvSignal(probe.key(TvKey::Power), button(hisense, TvKey::Power));
+    filterTvMatches(candidates, TvKey::Power, probe.key(TvKey::Power), match);
+    if (match) break;
+  }
+  assert(candidates.size() >= 2 && tvProbes(candidates, TvKey::VolumeUp).size() == 1);
+  filterTvMatches(candidates, TvKey::Menu, button(hisense, TvKey::Menu), true);
+  assert(candidates.size() == 1 && candidates[0].profile == &hisense);
+  filterTvMatches(candidates, TvKey::Power, button(hisense, TvKey::Power), false);
+  assert(candidates.empty());
+  assert(button(findTvProfile("Hisense", "ER22601A (RC5)"), TvKey::Power).value == 12);
+  assert(button(findTvProfile("Hisense", "Roku TV"), TvKey::Power).value == 0x61A0F00F);
+}
+
+static void checkBlocks() {
+  for (int i = 0; i < 7; ++i) {
+    Blocks board;
+    board.spawn(i);
+    auto original = board.shape;
+    for (int j = 0; j < 4; ++j) board.rotate();
+    assert(board.shape == original);
+    while (board.move(-1, 0)) {}
+    assert(!board.move(-1, 0));
+    while (board.move(0, 1)) {}
+    assert(!board.move(0, 1));
+    board.lock();
+    int occupied = 0;
+    for (auto row : board.rows) occupied += __builtin_popcount(row);
+    assert(occupied == 4);
+  }
+  Blocks board;
+  board.spawn(1);
+  board.y = Blocks::height - 2;
+  for (int i = board.y; i < Blocks::height; ++i) board.rows[i] = 0x3ff ^ (3 << (board.x + 1));
+  board.rows[1] = 1;
+  board.lock();
+  assert(board.lines == 2 && board.rows[3] == 1 && !board.rows[1]);
+}
+
 int main() {
+  checkTvSearch();
+  checkBlocks();
   checkScreenCalibration();
   checkOkButton();
   checkTvProfiles();

@@ -100,22 +100,23 @@ static void nfcReadUid() {
       canvas->fillRoundRect(8, 34, SCREEN_W - 16, 178, 8, COL_CARD);
       canvas->drawRoundRect(8, 34, SCREEN_W - 16, 178, 8, lastUid.length() ? COL_GREEN : COL_BORDER);
       if (lastUid.length() == 0) {
-        uiTextCenter(108, "Поднеси NFC-карту / брелок", COL_TEXT, u8g2_font_6x13B_t_cyrillic);
+        uiTextCenter(108, "Поднеси NFC-карту / брелок", COL_TEXT, UI_FONT);
         uiTextCenter(130, "к красной плате PN532 V3", COL_MUTED);
       } else {
-        uiText(16, 56, "Метка обнаружена (" + String(lastLen) + " байт)", COL_GREEN, u8g2_font_6x13B_t_cyrillic);
-        uiText(16, 80, "UID: " + lastUid, COL_ACCENT, u8g2_font_6x13B_t_cyrillic);
+        uiText(16, 56, "Метка обнаружена (" + String(lastLen) + " байт)", COL_GREEN, UI_FONT);
+        uiText(16, 80, "UID: " + lastUid, COL_ACCENT, UI_FONT);
         uiText(16, 102, "Тип: " + lastType, COL_TEXT);
         if (lastNdef.length() > 0) {
           uiText(16, 128, "NDEF-данные:", COL_YELLOW);
-          uiText(16, 146, utf8Clip(lastNdef, 38), COL_TEXT);
-          if (lastNdef.length() > 38) uiText(16, 162, lastNdef.substring(38, 76), COL_TEXT);
+          const String first = utf8Clip(lastNdef, 27);
+          uiText(16, 146, first, COL_TEXT);
+          uiText(16, 165, utf8Clip(lastNdef.substring(first.length()), 27), COL_TEXT);
         } else {
           uiText(16, 134, "NDEF: нет или защищено", COL_MUTED);
         }
         uiText(16, 198, "PN532 v" + String((hw.pnVersion >> 16) & 0xFF) + "." + String((hw.pnVersion >> 8) & 0xFF), COL_MUTED);
       }
-      uiFooter(lastUid.length() ? "OK Сохранить (с именем) · ◀ Назад" : "Ожидание метки · ◀ Назад");
+      uiFooter(lastUid.length() ? "OK Сохранить · ◀ Назад" : "Ожидание метки · ◀ Назад");
       uiFlush();
     }
 
@@ -142,7 +143,7 @@ static void nfcReadUid() {
 static void nfcDumpMemory() {
   if (!nfcEnsureInit()) { uiToast("PN532 не отвечает", "Проверь I2C", COL_RED); return; }
   uiBegin("NFC · Дамп памяти", COL_RED);
-  uiTextCenter(108, "Приложи и держи карту...", COL_ACCENT, u8g2_font_6x13B_t_cyrillic);
+  uiTextCenter(108, "Приложи и держи карту...", COL_ACCENT, UI_FONT);
   uiTextCenter(130, "Чтение страниц NTAG / Ultralight", COL_MUTED);
   uiFooter("◀ Отмена");
   uiFlush();
@@ -186,7 +187,7 @@ static void nfcDumpMemory() {
     for (int i = 0; i < vis && (sc + i) < (int)lines.size(); i++) {
       uiText(8, 44 + i * 17, lines[sc + i], (i == 0 && sc == 0) ? COL_ACCENT : COL_TEXT);
     }
-    uiFooter("▲▼ Прокрутка · OK На SD · ◀ Назад");
+    uiFooter("▲▼ Листать  OK На SD  ◀");
     uiFlush();
 
     KeyId k = inputPoll();
@@ -216,7 +217,7 @@ static void nfcWriteNdef() {
   }
 
   uiBegin("NFC · Запись NTAG", COL_RED);
-  uiTextCenter(96, "Приложи NTAG21x метку...", COL_YELLOW, u8g2_font_6x13B_t_cyrillic);
+  uiTextCenter(96, "Приложи NTAG21x метку...", COL_YELLOW, UI_FONT);
   uiTextCenter(122, "Запись: " + utf8Clip(text, 28), COL_ACCENT);
   uiFooter("◀ Отмена");
   uiFlush();
@@ -259,8 +260,19 @@ static void nfcWriteNdef() {
   buf[p++] = 0xFE;
 
   int pages = (p + 3) / 4;
-  bool ok = true;
-  for (int i = 0; i < pages; i++) {
+  uint8_t cc[4]{};
+  if (!s_nfc.ntag2xx_ReadPage(3, cc) || cc[0] != 0xE1 || (cc[1] >> 4) != 1 ||
+      (cc[3] & 15) != 0 || pages * 4 > cc[2] * 8) {
+    pn532RfOff();
+    uiToast("Запись недоступна", "Проверь тип, объём и доступ", COL_RED);
+    return;
+  }
+  // Publish the TLV length only after the remaining pages have been verified.
+  uint8_t emptyRecord[4]{0x03, 0, 0xFE, 0};
+  uint8_t firstPage[4]{};
+  bool ok = s_nfc.ntag2xx_WritePage(4, emptyRecord) && s_nfc.ntag2xx_ReadPage(4, firstPage) &&
+            memcmp(emptyRecord, firstPage, 4) == 0;
+  for (int i = 1; ok && i < pages; i++) {
     uint8_t check[4];
     if (!s_nfc.ntag2xx_WritePage(4 + i, buf + i * 4) ||
         !s_nfc.ntag2xx_ReadPage(4 + i, check) || memcmp(check, buf + i * 4, sizeof(check)) != 0) {
@@ -268,6 +280,8 @@ static void nfcWriteNdef() {
       break;
     }
   }
+  if (ok) ok = s_nfc.ntag2xx_WritePage(4, buf) && s_nfc.ntag2xx_ReadPage(4, firstPage) &&
+               memcmp(firstPage, buf, 4) == 0;
   pn532RfOff();
   uiToast(ok ? "Записано на NTAG!" : "Ошибка записи", ok ? "Проверь чтением NDEF" : "Метка закрыта/убрана",
           ok ? COL_GREEN : COL_RED, 1500);
@@ -280,18 +294,23 @@ static void nfcCompare() {
   for (int step = 0; step < 2; step++) {
     uiBegin("NFC · Сравнение карт", COL_RED);
     uiTextCenter(98, step == 0 ? "Приложи КАРТУ #1..." : "Убери #1 и приложи КАРТУ #2...",
-                 COL_ACCENT, u8g2_font_6x13B_t_cyrillic);
+                 COL_ACCENT, UI_FONT);
     if (step == 1) uiTextCenter(124, "Карта #1: " + uidA, COL_GREEN);
     uiFooter("◀ Отмена");
     uiFlush();
-    if (step == 1) delay(900);
+    bool awaitingRemoval = step == 1;
     Pn532Tag tag;
     while (true) {
       if (readPn532Tag(s_nfc, Wire, tag, 180)) {
+        if (awaitingRemoval) {
+          if (inputPoll() == KEY_LEFT) { pn532RfOff(); return; }
+          delay(40);
+          continue;
+        }
         String u = formatUid(tag.uid, tag.length);
         if (step == 0) { uidA = u; break; }
         else { uidB = u; break; }
-      }
+      } else awaitingRemoval = false;
       KeyId k = inputPoll();
       if (k == KEY_LEFT) { pn532RfOff(); return; }
       delay(20);
@@ -304,7 +323,7 @@ static void nfcCompare() {
     uiBegin("NFC · Результат Diff", COL_RED);
     canvas->fillRoundRect(8, 38, SCREEN_W - 16, 166, 8, COL_CARD);
     canvas->drawRoundRect(8, 38, SCREEN_W - 16, 166, 8, same ? COL_GREEN : COL_YELLOW);
-    uiTextCenter(68, same ? "UID СОВПАДАЮТ!" : "КАРТЫ РАЗНЫЕ", same ? COL_GREEN : COL_YELLOW, u8g2_font_6x13B_t_cyrillic);
+    uiTextCenter(68, same ? "UID СОВПАДАЮТ!" : "КАРТЫ РАЗНЫЕ", same ? COL_GREEN : COL_YELLOW, UI_FONT);
     uiText(18, 108, "Карта #1: " + uidA, COL_TEXT);
     uiText(18, 134, "Карта #2: " + uidB, COL_TEXT);
     uiFooter("◀ Выход");
@@ -337,7 +356,12 @@ static void nfcSavedList() {
       while (p < (int)txt.length()) {
         int nl = txt.indexOf('\n', p);
         if (nl < 0) nl = txt.length();
-        lines.push_back(txt.substring(p, nl));
+        String line = txt.substring(p, nl);
+        do {
+          String part = utf8Clip(line, 29);
+          lines.push_back(part);
+          line.remove(0, part.length());
+        } while (line.length());
         p = nl + 1;
       }
       int sc = 0;
@@ -345,7 +369,7 @@ static void nfcSavedList() {
       while (true) {
         uiBegin(files[sel], COL_RED);
         for (int i = 0; i < 10 && (sc + i) < (int)lines.size(); i++) {
-          uiText(8, 44 + i * 17, lines[sc + i].substring(0, 42), COL_TEXT);
+          uiText(8, 44 + i * 17, lines[sc + i], COL_TEXT);
         }
         uiFooter("▲▼ Прокрутка · ◀ Назад");
         uiFlush();

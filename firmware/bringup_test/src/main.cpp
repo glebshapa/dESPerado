@@ -94,49 +94,42 @@ void drawDashboard() {
   tft.print("dESPerado TEST");
 
   auto row = [](int y, const char* name, bool ok, const String& info, bool warn = false) {
-    tft.setTextSize(1);
+    tft.setTextSize(2);
     tft.setCursor(8, y);
     tft.setTextColor(ST77XX_WHITE);
     tft.print(name);
-    tft.setCursor(86, y);
-    if (warn) {
-      tft.setTextColor(ST77XX_YELLOW);
-      tft.print("[INFO] ");
-    } else {
-      tft.setTextColor(ok ? ST77XX_GREEN : ST77XX_RED);
-      tft.print(ok ? "[OK]   " : "[FAIL] ");
-    }
-    tft.setTextColor(0xCE79);
+    tft.setCursor(96, y);
+    tft.setTextColor(warn ? ST77XX_YELLOW : ok ? ST77XX_GREEN : ST77XX_RED);
     tft.print(info);
   };
 
-  row(42,  "PSRAM:",  st.psram,      String(ESP.getPsramSize() / 1048576) + "MB / Fl:" + String(ESP.getFlashChipSize() / 1048576) + "MB");
-  row(64,  "TFT:",    st.tft,        "ST7789 240x280");
+  row(42,  "PSRAM:",  st.psram,      String(ESP.getPsramSize() / 1048576) + "M F:" + String(ESP.getFlashChipSize() / 1048576) + "MB");
+  row(64,  "TFT:",    st.tft,        "ST7789");
   row(86,  "SD:",     st.sd,         st.sdInserted ? (st.sd ? "R/W OK" : "Mount err") : "No card", !st.sdInserted);
-  row(108, "SX1276:", st.sx1276,     "v0x" + String(st.sxVer, HEX) + " RSSI:" + String(st.sxRssi));
+  row(108, "SX1276:", st.sx1276,     "v0x" + String(st.sxVer, HEX) + " / " + String(st.sxRssi));
   row(130, "PN532:",  st.pn532,      st.pn532 ? ("v" + String((st.pnVer>>16)&0xFF) + "." + String((st.pnVer>>8)&0xFF)) : "Not found");
   row(152, "IR RX:",  st.irRxIdleOk, st.irRxIdleOk ? "Idle HIGH" : "Stuck LOW");
   row(174, "WiFi:",   st.wifi,       String(st.wifiCount) + " nets");
 
   tft.drawFastHLine(6, 194, 228, 0x4208);
-  tft.setTextSize(1);
+  tft.setTextSize(2);
   tft.setTextColor(ST77XX_CYAN);
-  tft.setCursor(8, 204); tft.print("KEY mV: "); tft.setTextColor(ST77XX_WHITE); tft.print(st.keyLastMv);
+  tft.setCursor(8, 204); tft.print("KEY: "); tft.setTextColor(ST77XX_WHITE); tft.print(st.keyLastMv);
   tft.setTextColor(ST77XX_CYAN);
-  tft.setCursor(8, 224); tft.print("NFC:    "); tft.setTextColor(ST77XX_WHITE); tft.print(st.lastUid);
+  tft.setCursor(8, 224); tft.print("NFC: "); tft.setTextColor(ST77XX_WHITE); tft.print(st.lastUid);
   tft.setTextColor(ST77XX_CYAN);
-  tft.setCursor(8, 244); tft.print("IR:     "); tft.setTextColor(ST77XX_WHITE); tft.print(st.lastIr);
+  tft.setCursor(8, 244); tft.print("IR:  "); tft.setTextColor(ST77XX_WHITE); tft.print(st.lastIr);
   tft.setTextColor(0x8410);
-  tft.setCursor(8, 266); tft.print("Safe mode (no E1-E4 caps)");
+  tft.setCursor(8, 264); tft.print("SAFE bring-up");
 }
 
 void updateLiveArea() {
-  tft.fillRect(58, 200, 180, 60, ST77XX_BLACK);
-  tft.setTextSize(1);
+  tft.fillRect(68, 200, 172, 65, ST77XX_BLACK);
+  tft.setTextSize(2);
   tft.setTextColor(ST77XX_WHITE);
-  tft.setCursor(58, 204); tft.print(st.keyLastMv); tft.print(" mV");
-  tft.setCursor(58, 224); tft.print(st.lastUid);
-  tft.setCursor(58, 244); tft.print(st.lastIr);
+  tft.setCursor(68, 204); tft.print(st.keyLastMv); tft.print(" mV");
+  tft.setCursor(68, 224); tft.print(st.lastUid);
+  tft.setCursor(68, 244); tft.print(st.lastIr);
 }
 
 void runAllTests() {

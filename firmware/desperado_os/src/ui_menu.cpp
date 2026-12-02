@@ -189,6 +189,11 @@ void drawIcon(MenuIcon icon, int x, int y, uint16_t ink, uint16_t bg) {
     case MenuIcon::Check:
       ring(0, 0, 21); line(-10, 0, -3, 7); line(-3, 7, 11, -8);
       break;
+    case MenuIcon::Games:
+      box(-24, -13, 48, 28, 8);
+      line(-16, 0, -5, 0); line(-10, -5, -10, 5);
+      dot(8, 3, 3); dot(15, -3, 3);
+      break;
     case MenuIcon::Back:
       ring(0, 0, 21);
       line(-10, 0, 10, 0); line(-10, 0, -2, -8); line(-10, 0, -2, 8);
@@ -249,7 +254,7 @@ void drawCard(const MenuItem& item, int y, uint16_t defaultAccent) {
     drawCentered(y + 142, second, COL_TEXT, titleFont);
   }
   if (!item.detail.isEmpty()) {
-    const uint8_t* detailFont = u8g2_font_7x13_t_cyrillic;
+    const uint8_t* detailFont = UI_FONT;
     u8f.setFont(detailFont);
     drawCentered(y + 160, ellipsize(item.detail, TEXT_WIDTH), blend(accent, COL_TEXT, 170), detailFont);
   }
@@ -277,23 +282,12 @@ void drawReel(const MenuItem& item, int count, int selection, uint16_t accent,
 }
 
 void drawControls(MenuControls controls) {
-  const uint8_t* font = u8g2_font_6x13B_t_cyrillic;
+  const uint8_t* font = UI_FONT;
   uiFooter("");
-  canvas->drawRoundRect(8, 223, 22, 14, 3, COL_BORDER);
-  uiText(13, 234, "OK", COL_ACCENT, font);
-  uiText(36, 234, controls.ok, COL_TEXT, font);
-  int x = 36 + u8f.getUTF8Width(controls.ok) + 13;
-
-  auto drawArrow = [&](int direction, const char* label) {
-    if (!label) return;
-    canvas->drawRoundRect(x, 223, 16, 14, 3, COL_BORDER);
-    canvas->fillTriangle(x + 7 + 4 * direction, 230, x + 7 - 2 * direction, 226,
-                         x + 7 - 2 * direction, 234, COL_ACCENT);
-    uiText(x + 21, 234, label, COL_TEXT, font);
-    x += 21 + u8f.getUTF8Width(label) + 13;
-  };
-  drawArrow(1, controls.right);
-  drawArrow(-1, controls.left);
+  String hint = String("OK ") + controls.ok;
+  if (controls.right) hint += String("  ► ") + controls.right;
+  if (controls.left) hint += String("  ◀ ") + controls.left;
+  uiText(5, 235, hint, COL_TEXT, font);
 }
 
 void showCard(const String& title, uint16_t accent, const MenuItem& item, int count,

@@ -268,6 +268,21 @@ constexpr uint16_t xiaomiMenu[] = {
 };
 
 constexpr TvIrProfile hisenseProfiles[] = {
+  // Manchester-decoded RC5 captures from the Hisense ER22601A.
+  {"ER22601A (RC5)", {
+    rc5(0, 0x0C), rc5(0, 0x38), {},
+    rc5(0, 0x20), rc5(0, 0x2F), rc5(0, 0x10),
+    rc5(0, 0x31), {}, rc5(0, 0x33),
+    rc5(0, 0x21), rc5(0, 0x30), rc5(0, 0x11),
+    rc5(0, 0x1F), {}, rc5(0, 0x2E)
+  }},
+  {"Roku TV", {
+    necExtended(0x0586, 0xF00F), {}, nec(4, 9),
+    {}, necExtended(0x0586, 0xBD42), necExtended(0x0586, 0xF30C),
+    necExtended(0x0586, 0xE916), necExtended(0x0586, 0xE718), necExtended(0x0586, 0xEA15),
+    {}, necExtended(0x0586, 0xBC43), necExtended(0x0586, 0xF20D),
+    necExtended(0x0586, 0xE41B), necExtended(0x0586, 0xEB14), nec(4, 0x0C)
+  }},
   // Hisense_32A4HAU
   {"32A4HAU / 65K3300UW", {
     necExtended(0xBF00, 0xF20D), necExtended(0xBF00, 0xED12), necExtended(0xBF00, 0xF10E),

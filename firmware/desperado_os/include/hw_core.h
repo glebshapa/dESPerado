@@ -29,6 +29,7 @@ private:
   int _clipEnd;
 };
 
+constexpr const uint8_t* UI_FONT = u8g2_font_9x15_t_cyrillic;
 extern SPIClass spi2;
 extern SPIClass spi3;
 extern Adafruit_ST7789 tft;

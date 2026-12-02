@@ -2,12 +2,14 @@
 
 В **ИК-пульт → Пульты телевизоров** выбери марку и модель телевизора или штатного пульта. Названия «Набор» относятся к идентификаторам из базы. Если нужной модели нет, подбери профиль марки по реакции телевизора на Power, громкость и стрелки. Стрелки устройства перемещают фокус в сетке, **ОК** передаёт выбранную команду. Кнопка **◀** с левого края сетки возвращает к списку профилей. Кнопка **Назад ТВ** отправляет команду телевизору.
 
-![Экранный ИК-пульт Hisense](images/tv-remote-hisense.png)
+Подбор и обучение для Hisense 32E44SL описаны в [руководстве](user-guide.md#4-ик-пульт).
 
 Серые кнопки обозначают команды, для которых в выбранной записи нет сигнала. Профили работают по ИК. Указанная модель может использовать Bluetooth для дополнительных функций штатного пульта.
 
 | Марка | Профиль | Кнопки без кода | Запись в базе |
 |---|---|---|---|
+| Hisense | ER22601A (RC5) | Mute, OK, Домой | [Запись](https://github.com/Lucaslhm/Flipper-IRDB/blob/d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d/TVs/Hisense/Hisense_ER22601A.ir) |
+| Hisense | Roku TV | Input, CH+, CH− | [Запись](https://github.com/Lucaslhm/Flipper-IRDB/blob/d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d/TVs/Hisense/Hisense_RokuTV.ir) |
 | Hisense | 32A4HAU / 65K3300UW | — | [Запись](https://github.com/flipperdevices/IRDB/blob/f7b15366521cc81ba11b341538f0097bddbb748b/database/categories/TVs/Hisense/Hisense_32A4HAU/Hisense_32A4HAU.ir), [Совпадающая запись](https://github.com/flipperdevices/IRDB/blob/f7b15366521cc81ba11b341538f0097bddbb748b/database/categories/TVs/Hisense/Hisense_65K3300UW/Hisense_65K3300UW.ir) |
 | Hisense | 55K3201GUWUS | — | [Запись](https://github.com/flipperdevices/IRDB/blob/f7b15366521cc81ba11b341538f0097bddbb748b/database/categories/TVs/Hisense/Hisense_55K3201GUWUS/Hisense_55K3201GUWUS.ir) |
 | Hisense | EN3AH39H | Домой | [Запись](https://github.com/flipperdevices/IRDB/blob/f7b15366521cc81ba11b341538f0097bddbb748b/database/categories/TVs/Hisense/Hisense_EN3AH39H/Hisense_EN3AH39H.ir) |

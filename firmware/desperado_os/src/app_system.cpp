@@ -58,18 +58,18 @@ void appDiagRun() {
 
       line(8,   44, "Flash:",   String(ESP.getFlashChipSize()/1048576) + " МБ", COL_GREEN);
       line(144, 44, "PSRAM:",   String(ESP.getFreePsram()/1024) + " КБ", COL_GREEN);
-      line(8,   61, "SRAM:",    String(ESP.getFreeHeap()/1024) + " КБ св.", COL_ACCENT);
+      line(8,   61, "SRAM:",    String(ESP.getFreeHeap()/1024) + " КБ", COL_ACCENT);
       line(144, 61, "Сброс:",   resetName(rr), rr == ESP_RST_BROWNOUT ? COL_RED : COL_GREEN);
-      line(8,   78, "microSD:", hw.sdReady ? "OK (SPI2)" : "Нет", hw.sdReady ? COL_GREEN : COL_YELLOW);
+      line(8,   78, "microSD:", hw.sdReady ? "OK" : "Нет", hw.sdReady ? COL_GREEN : COL_YELLOW);
       line(144, 78, "SX1276:",  hw.sx1276Ready ? ("0x" + String(hw.sxVersion, HEX)) : "ERR", hw.sx1276Ready ? COL_GREEN : COL_RED);
-      line(8,   95, "PN532:",   hw.pn532Ready ? "I2C 0x24" : "Нет", hw.pn532Ready ? COL_GREEN : COL_RED);
+      line(8,   95, "PN532:",   hw.pn532Ready ? "0x24" : "Нет", hw.pn532Ready ? COL_GREEN : COL_RED);
       line(144, 95, "ИК RX:",   irIdle ? "HIGH" : "LOW!", irIdle ? COL_GREEN : COL_RED);
       line(8,  112, "Аптайм:",  String(millis()/1000) + " с", COL_TEXT);
       line(144,112, "Режим:",   SAFE_NO_ELECTROLYTICS ? "SAFE" : "FULL", SAFE_NO_ELECTROLYTICS ? COL_YELLOW : COL_GREEN);
 
       canvas->fillRoundRect(8, 124, SCREEN_W - 16, 56, 6, COL_CARD);
       canvas->drawRoundRect(8, 124, SCREEN_W - 16, 56, 6, COL_ACCENT);
-      uiText(16, 142, "Тест 5 кнопок AD Keyboard (GPIO1):", COL_ACCENT);
+      uiText(16, 142, "Кнопки · GPIO1", COL_ACCENT);
       uiText(16, 166, String(mv) + " мВ   →   " + keyNameRu(kLive), COL_TEXT, u8g2_font_10x20_t_cyrillic);
 
       // Экранная кнопка [ Выход ] с живой полосой заполнения при удержании ◀
@@ -81,9 +81,9 @@ void appDiagRun() {
       }
       canvas->drawRoundRect(bx, by, bw, bh, 5, holdPct > 0 ? COL_RED : COL_BORDER);
       uiTextCenter(by + 17, holdPct > 0 ? "Выход..." : "[ Выход: удерживай ◀ 1 сек ]",
-                   holdPct > 0 ? COL_TEXT : COL_RED, u8g2_font_6x13B_t_cyrillic);
+                   holdPct > 0 ? COL_TEXT : COL_RED, UI_FONT);
 
-      uiFooter("Короткое нажатие — тест · Держи ◀ — выход");
+      uiFooter("Тест кнопок · держи ◀ 1 с");
       uiFlush();
     }
     delay(20);

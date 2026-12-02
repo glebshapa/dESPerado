@@ -1443,3 +1443,14 @@ JVC LT-49HW97U remote data from Flipper-IRDB (CC0 1.0 Universal)
 
 https://github.com/Lucaslhm/Flipper-IRDB/blob/d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d/TVs/JVC/JVC_LT-49HW97U.ir
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Meshtastic node image (dESPerado OS 3.0.0)
+Based on https://github.com/meshtastic/firmware at
+54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb (v2.7.26.54e0d8d).
+The dESPerado board variant, display changes and build recipe for this
+separate image are provided under GPLv3. See firmware/meshtastic/COPYING.
+The release includes the corresponding Meshtastic source and library sources.
+Upstream source headers and bundled component notices apply.
+
+Additional Hisense ER22601A and Roku TV command data:
+https://github.com/Lucaslhm/Flipper-IRDB/tree/d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d/TVs/Hisense

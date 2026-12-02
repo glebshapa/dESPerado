@@ -1,0 +1,65 @@
+diff --git a/src/graphics/TFTDisplay.cpp b/src/graphics/TFTDisplay.cpp
+index ea700ef..3857508 100644
+--- a/src/graphics/TFTDisplay.cpp
++++ b/src/graphics/TFTDisplay.cpp
+@@ -1,6 +1,9 @@
+ #include "configuration.h"
+ #include "main.h"
+ #if USE_TFTDISPLAY
++#ifdef DESPERADO_PANEL
++#include "panel_geometry.h"
++#endif
+
+ #if ARCH_PORTDUINO
+ #include "platform/portduino/PortduinoGlue.h"
+@@ -547,6 +550,9 @@ class LGFX : public lgfx::LGFX_Device
+ #else
+             cfg.memory_width = TFT_WIDTH;              // Maximum width supported by the driver IC
+             cfg.memory_height = TFT_HEIGHT;            // Maximum height supported by the driver IC
++#ifdef DESPERADO_PANEL
++            cfg.memory_height = 320; // 240x280 glass centred in ST7789 GRAM.
++#endif
+             cfg.panel_width = TFT_WIDTH;               // actual displayable width
+             cfg.panel_height = TFT_HEIGHT;             // actual displayable height
+             cfg.offset_x = TFT_OFFSET_X;               // Panel offset amount in X direction
+@@ -1223,6 +1229,29 @@ void TFTDisplay::display(bool fromBlank)
+     colorTftMesh = __builtin_bswap16(TFT_MESH);
+     colorTftBlack = __builtin_bswap16(TFT_BLACK);
+
++#ifdef DESPERADO_PANEL
++    const auto &panel = panelGeometry();
++    if (!panel.corners.isDefault()) {
++        if (!fromBlank && memcmp(buffer, buffer_back, displayBufferSize) == 0) return;
++        const ScreenProjection projection(panel.corners);
++        for (int row = 0; row < SCREEN_H; ++row) {
++            for (int col = 0; col < SCREEN_W; ++col) {
++                const int src = projection.sourceIndex(col, row);
++                bool on = false;
++                if (src >= 0) {
++                    const int sx = src % SCREEN_W, sy = src / SCREEN_W;
++                    const int offset = sx + (sy / 8) * SCREEN_W;
++                    const uint8_t mask = 1U << (sy & 7);
++                    on = (buffer[offset] | (sx ? buffer[offset - 1] : 0)) & mask;
++                }
++                linePixelBuffer[col] = on ? colorTftMesh : colorTftBlack;
++            }
++            tft->pushRect(0, row, SCREEN_W, 1, linePixelBuffer);
++        }
++        memcpy(buffer_back, buffer, displayBufferSize);
++        return;
++    }
++#endif
+     y = 0;
+     while (y < displayHeight) {
+         y_byteIndex = (y / 8) * displayWidth;
+@@ -1498,7 +1527,9 @@ bool TFTDisplay::connect()
+     tft->init();
+ #endif
+
+-#if defined(M5STACK)
++#if defined(DESPERADO_PANEL)
++    tft->setRotation(panelGeometry().rotation);
++#elif defined(M5STACK)
+     tft->setRotation(0);
+ #elif defined(RAK14014)
+     tft->setRotation(1);

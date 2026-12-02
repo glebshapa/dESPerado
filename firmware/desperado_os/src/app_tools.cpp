@@ -19,11 +19,11 @@ static void viewTextFile(const String& fullPath, const String& title) {
     if (nl < 0) nl = txt.length();
     String ln = txt.substring(pos, nl);
     ln.replace("\r", "");
-    String part = utf8Clip(ln, 42);
+    String part = utf8Clip(ln, 29);
     while (part.length() < ln.length()) {
       lines.push_back(part);
       ln.remove(0, part.length());
-      part = utf8Clip(ln, 42);
+      part = utf8Clip(ln, 29);
     }
     lines.push_back(ln);
     pos = nl + 1;
@@ -134,10 +134,10 @@ static void toolPassGen() {
     uiBegin("Генератор паролей (TRNG)", COL_PURPLE);
     canvas->fillRoundRect(10, 40, SCREEN_W - 20, 110, 8, COL_CARD);
     canvas->drawRoundRect(10, 40, SCREEN_W - 20, 110, 8, COL_PURPLE);
-    uiText(18, 66, "Длина: " + String(lens[lIdx]) + " симв. (аппаратный TRNG)", COL_MUTED);
+    uiText(18, 66, "Длина: " + String(lens[lIdx]) + " симв. · TRNG", COL_MUTED);
     uiTextCenter(108, pwd, COL_GREEN, u8g2_font_9x15_t_cyrillic);
-    uiText(14, 174, "OK — новый пароль · ► — сохранить на SD", COL_MUTED);
-    uiText(14, 192, "▲▼ — изменить длину (8 / 12 / 16 / 20)", COL_MUTED);
+    uiText(14, 174, "OK Новый · ► Сохранить", COL_MUTED);
+    uiText(14, 192, "▲▼ Длина · 8 / 12 / 16 / 20", COL_MUTED);
     uiFooter("OK Новый · ► На SD · ◀ Назад");
     uiFlush();
 
@@ -179,7 +179,7 @@ static void toolStopwatch() {
       canvas->drawRoundRect(16, 44, SCREEN_W - 32, 92, 10, running ? COL_GREEN : COL_BORDER);
       uiTextCenter(98, buf, running ? COL_GREEN : COL_TEXT, u8g2_font_10x20_t_cyrillic);
       uiTextCenter(162, "Отсечка: " + lapStr, COL_ACCENT);
-      uiFooter("OK Старт/Пауза · ► Круг · ▲ Сброс · ◀ Выход");
+      uiFooter("OK Пуск  ► Круг  ▲ Сброс  ◀");
       uiFlush();
     }
 
@@ -210,7 +210,7 @@ static void toolFlashlight() {
   int ci = 0;
   while (true) {
     canvas->fillScreen(colors[ci]);
-    uiTextCenter(124, "OK Цвет · ◀ Выход", 0x0000, u8g2_font_6x13B_t_cyrillic);
+    uiTextCenter(124, "OK Цвет · ◀ Выход", 0x0000, UI_FONT);
     uiFlush();
     KeyId k = inputPoll();
     if (k == KEY_LEFT) break;

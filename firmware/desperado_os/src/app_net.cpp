@@ -87,6 +87,53 @@ static bool doWifiScan(std::vector<WifiItem>& list) {
   return n >= 0;
 }
 
+struct SavedAccessPoint {
+  char ssid[33];
+  char bssid[18];
+  uint8_t auth;
+};
+
+static void checkSavedAccessPoint() {
+  SavedAccessPoint saved{};
+  if (prefs.getBytesLength("ap_watch") != sizeof(saved) ||
+      prefs.getBytes("ap_watch", &saved, sizeof(saved)) != sizeof(saved)) {
+    uiToast("Сначала выбери точку", "Аудит Wi-Fi · Данные · ►", COL_YELLOW, 2000);
+    return;
+  }
+  saved.ssid[32] = saved.bssid[17] = 0;
+  while (true) {
+    uiBegin("Проверка своей точки");
+    uiTextCenter(114, "Слушаю маяки Wi-Fi...");
+    uiFlush();
+    std::vector<WifiItem> nets;
+    if (!doWifiScan(nets)) { uiToast("Ошибка сканирования", "", COL_RED); return; }
+    const WifiItem* found = nullptr;
+    unsigned other = 0, mismatches = 0;
+    for (const auto& ap : nets) {
+      if (ap.bssid == saved.bssid) found = &ap;
+      else if (saved.ssid[0] && ap.ssid == saved.ssid) {
+        ++other;
+        if (ap.enc != saved.auth) ++mismatches;
+      }
+    }
+    const bool changed = found && (found->enc != saved.auth || found->ssid != saved.ssid);
+    uiBegin("Проверка своей точки");
+    uiText(10, 52, utf8Clip(String(saved.ssid), 28), COL_TEXT);
+    uiText(10, 74, saved.bssid, COL_ACCENT);
+    uiText(10, 103, found ? (changed ? "Настройки изменились" : "Настройки совпали") : "BSSID не виден",
+           !found || changed ? COL_YELLOW : COL_GREEN);
+    uiText(10, 128, "Эталон: " + String(authStr(wifi_auth_mode_t(saved.auth))));
+    if (found) uiText(10, 149, "Сейчас: " + String(authStr(found->enc)) + " · CH " + String(found->ch));
+    uiText(10, 177, "Других с тем же SSID: " + String(other));
+    uiText(10, 199, "С иной защитой: " + String(mismatches), mismatches ? COL_YELLOW : COL_TEXT);
+    uiFooter("OK Обновить · ◀ Назад");
+    uiFlush();
+    KeyId key;
+    do { key = inputPoll(); delay(12); } while (key != KEY_OK && key != KEY_LEFT);
+    if (key == KEY_LEFT) return;
+  }
+}
+
 static void saveWifiAudit(const std::vector<WifiItem>& nets) {
   const MenuItem forms[] = {
     {"HTML для браузера", MenuIcon::Web},
@@ -146,7 +193,7 @@ static bool connectWifiWithUI(const String& ssid, const String& pass,
   unsigned long t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) {
     uiBegin("Подключение Wi-Fi", COL_ACCENT);
-    uiTextCenter(92, utf8Clip(ssid, 28), COL_TEXT, u8g2_font_6x13B_t_cyrillic);
+    uiTextCenter(92, utf8Clip(ssid, 28), COL_TEXT, UI_FONT);
     int secs = (millis() - t0) / 1000;
     uiTextCenter(118, "Соединение... " + String(secs) + " / 12 сек", COL_ACCENT);
     int bar = map((int)(millis() - t0), 0, 12000, 10, 220);
@@ -174,7 +221,7 @@ static bool connectWifiWithUI(const String& ssid, const String& pass,
 // 1. Сканер Wi-Fi + Подключение с экранной клавиатурой!
 static void netWifiScanner() {
   uiBegin("Аудит Wi-Fi", COL_ACCENT);
-  uiTextCenter(115, "Поиск сетей 2.4 ГГц...", COL_ACCENT, u8g2_font_6x13B_t_cyrillic);
+  uiTextCenter(115, "Поиск сетей 2.4 ГГц...", COL_ACCENT, UI_FONT);
   uiFlush();
 
   std::vector<WifiItem> nets;
@@ -189,7 +236,7 @@ static void netWifiScanner() {
       const String detail = "CH" + String(it.ch) + " · " + String(it.rssi) + " dBm · " + authStr(it.enc);
       const uint16_t color = it.rssi > -60 ? COL_GREEN : (it.rssi > -80 ? COL_YELLOW : COL_MUTED);
       return MenuItem(networkName(it), MenuIcon::Wifi, detail, color);
-    }, {"Подробнее", "Экспорт"});
+    }, {"Данные", "Экспорт"});
     if (k == KEY_LEFT) break;
     else if (k == KEY_RIGHT) {
       saveWifiAudit(nets);
@@ -201,16 +248,25 @@ static void netWifiScanner() {
         uiBegin("Wi-Fi · Карточка сети", COL_ACCENT);
         canvas->fillRoundRect(8, 36, SCREEN_W - 16, 166, 8, COL_CARD);
         canvas->drawRoundRect(8, 36, SCREEN_W - 16, 166, 8, COL_ACCENT);
-        uiText(16, 60, "SSID: " + utf8Clip(networkName(it), 30), COL_TEXT, u8g2_font_6x13B_t_cyrillic);
+        uiText(16, 60, "SSID: " + utf8Clip(networkName(it), 30), COL_TEXT, UI_FONT);
         uiText(16, 84, "BSSID: " + it.bssid, COL_ACCENT);
         uiText(16, 108, "Канал: " + String(it.ch) + "   Сигнал: " + String(it.rssi) + " dBm", COL_GREEN);
         uiText(16, 132, "Защита: " + String(authStr(it.enc)), weakAuth(it.enc) ? COL_YELLOW : COL_TEXT);
         if (weakAuth(it.enc)) uiText(16, 156, "Открытая или устаревшая защита", COL_YELLOW);
         if (differentAuthForSsid(it, nets)) uiText(16, 180, "У этого SSID разные типы защиты", COL_YELLOW);
-        uiFooter(canJoin(it) ? "OK Подключиться · ◀ Назад" : "◀ Назад");
+        uiFooter(canJoin(it) ? "OK Войти  ► Эталон  ◀ Назад" : "► Эталон  ◀ Назад");
         uiFlush();
         KeyId k2 = inputPoll();
         if (k2 == KEY_LEFT) break;
+        if (k2 == KEY_RIGHT) {
+          SavedAccessPoint saved{};
+          it.ssid.toCharArray(saved.ssid, sizeof(saved.ssid));
+          it.bssid.toCharArray(saved.bssid, sizeof(saved.bssid));
+          saved.auth = it.enc;
+          bool ok = prefs.putBytes("ap_watch", &saved, sizeof(saved)) == sizeof(saved);
+          uiToast(ok ? "Эталон сохранён" : "Ошибка записи", it.bssid, ok ? COL_GREEN : COL_RED);
+          inputWaitRelease();
+        }
         if (k2 == KEY_OK && canJoin(it)) {
           String pass = "";
           if (it.ssid == prefs.getString("wf_ssid", "")) pass = prefs.getString("wf_pass", "");
@@ -271,13 +327,13 @@ static void netPortScanner() {
     uiBegin("Порты: " + host, COL_ACCENT);
     if (!complete) uiText(12, 45, "Проверка прервана", COL_YELLOW);
     if (openList.empty()) {
-      uiTextCenter(114, "Соединения не приняты", COL_MUTED, u8g2_font_6x13B_t_cyrillic);
+      uiTextCenter(114, "Соединения не приняты", COL_MUTED, UI_FONT);
     } else {
       for (unsigned int i = 0; i < visible && offset + i < openList.size(); i++) {
         uiText(12, 65 + i * 17, openList[offset + i], COL_GREEN);
       }
     }
-    uiFooter("▲▼ Строки · OK На SD · ◀ Назад");
+    uiFooter("▲▼ Листать  OK На SD  ◀");
     uiFlush();
     KeyId k = inputPoll();
     if (k == KEY_LEFT) break;
@@ -440,7 +496,7 @@ static void netConnectedTools() {
 static void netChannelChart() {
   while (true) {
     uiBegin("Wi-Fi · Каналы 1–13", COL_ACCENT);
-    uiTextCenter(115, "Анализ каналов 1–13...", COL_ACCENT, u8g2_font_6x13B_t_cyrillic);
+    uiTextCenter(115, "Анализ каналов 1–13...", COL_ACCENT, UI_FONT);
     uiFlush();
 
     std::vector<WifiItem> nets;
@@ -579,7 +635,7 @@ static void netFrameMonitor() {
       uiText(14, 148, "Поиск (Probe): " + String(counts.probe), COL_ACCENT);
       uiText(14, 170, "Data (счётчик): " + String(counts.data), COL_MUTED);
       uiText(14, 192, "Deauth / Disassoc: " + String(counts.disconnect), COL_TEXT);
-      uiFooter("▲▼ Канал · ► Перебор · OK Сброс · ◀ Выход");
+      uiFooter("▲▼ Канал  ► Авто  OK Сброс  ◀");
       uiFlush();
     }
 
@@ -604,7 +660,11 @@ static void netFrameMonitor() {
 }
 
 // 5. Сканер BLE + Поиск конкретного устройства (RSSI-радар приближения!)
-struct BleItem { String name; String addr; int rssi; };
+struct BleItem {
+  String name, addr, company, service;
+  int rssi, serviceCount, txPower;
+  bool randomAddress, hasTxPower;
+};
 
 static void bleRadar(const String& targetAddr, const String& targetName) {
   BLEScan* scan = BLEDevice::getScan();
@@ -624,7 +684,7 @@ static void bleRadar(const String& targetAddr, const String& targetName) {
       canvas->fillRoundRect(20, 144, 240, 22, 6, COL_CARD);
       canvas->fillRoundRect(20, 144, w, 22, 6, rc);
     } else {
-      uiTextCenter(112, "Поиск сигнала метки...", COL_MUTED, u8g2_font_6x13B_t_cyrillic);
+      uiTextCenter(112, "Поиск сигнала метки...", COL_MUTED, UI_FONT);
     }
     uiFooter("◀ Выход (держи при скане)");
     uiFlush();
@@ -651,7 +711,7 @@ static void bleRadar(const String& targetAddr, const String& targetName) {
 static void netBleScanner() {
   radioAllOff();
   uiBegin("BLE · Сканирование", COL_ACCENT);
-  uiTextCenter(114, "Поиск BLE устройств (3 сек)...", COL_ACCENT, u8g2_font_6x13B_t_cyrillic);
+  uiTextCenter(114, "Поиск BLE устройств (3 сек)...", COL_ACCENT, UI_FONT);
   uiFlush();
 
   // Инициализируем BLE один раз (фикс утечек/падений при повторном входе!)
@@ -672,6 +732,19 @@ static void netBleScanner() {
     it.name = d.haveName() ? String(d.getName().c_str()) : "<без имени>";
     it.addr = String(d.getAddress().toString().c_str());
     it.rssi = d.getRSSI();
+    it.randomAddress = d.getAddressType() == BLE_ADDR_TYPE_RANDOM || d.getAddressType() == BLE_ADDR_TYPE_RPA_RANDOM;
+    it.hasTxPower = d.haveTXPower();
+    it.txPower = it.hasTxPower ? d.getTXPower() : 0;
+    it.serviceCount = d.getServiceUUIDCount();
+    if (it.serviceCount) it.service = d.getServiceUUID(0).toString().c_str();
+    if (d.haveManufacturerData()) {
+      const auto bytes = d.getManufacturerData();
+      if (bytes.size() >= 2) {
+        char hex[7];
+        snprintf(hex, sizeof(hex), "0x%02X%02X", uint8_t(bytes[1]), uint8_t(bytes[0]));
+        it.company = hex;
+      }
+    }
     devs.push_back(it);
   }
   scan->clearResults();
@@ -684,17 +757,35 @@ static void netBleScanner() {
     const KeyId k = uiChooseMenu(title, COL_ACCENT, devs.size(), sel, [&](int i) {
       const auto& it = devs[i];
       return MenuItem(it.name, MenuIcon::Bluetooth, it.addr + " · " + String(it.rssi) + " dBm");
-    }, {"Радар", "CSV на SD"});
+    }, {"Данные", "CSV"});
     if (k == KEY_LEFT) break;
     else if (k == KEY_OK) {
       inputWaitRelease();
-      bleRadar(devs[sel].addr, devs[sel].name);
+      const auto& it = devs[sel];
+      uiBegin("BLE · Объявление");
+      uiText(10, 52, utf8Clip(it.name, 28), COL_ACCENT);
+      uiText(10, 75, it.addr + (it.randomAddress ? " · random" : " · public"));
+      uiText(10, 99, "RSSI " + String(it.rssi) + " dBm · TX " + (it.hasTxPower ? String(it.txPower) + " dBm" : "—"));
+      uiText(10, 124, "Company ID: " + (it.company.length() ? it.company : String("—")));
+      uiText(10, 150, "Сервисов в эфире: " + String(it.serviceCount));
+      uiText(10, 174, it.service.substring(0, 23), COL_ACCENT);
+      uiText(10, 195, it.service.substring(23), COL_ACCENT);
+      uiFooter("OK Радар · ◀ К списку");
+      uiFlush();
+      for (;;) {
+        KeyId key = inputPoll();
+        if (key == KEY_LEFT) break;
+        if (key == KEY_OK) { inputWaitRelease(); bleRadar(it.addr, it.name); break; }
+        delay(12);
+      }
       inputWaitRelease();
     } else if (k == KEY_RIGHT) {
-      String txt = "NAME,MAC,RSSI\n";
+      String txt = "NAME,MAC,RSSI,ADDR_TYPE,TX_DBM,COMPANY_ID,SERVICE_COUNT,FIRST_UUID\n";
       for (const auto& d : devs) {
         const auto name = netExport::csv(d.name.c_str());
-        txt += String(name.c_str()) + "," + d.addr + "," + String(d.rssi) + "\n";
+        txt += String(name.c_str()) + "," + d.addr + "," + String(d.rssi) + "," +
+               (d.randomAddress ? "random" : "public") + "," + (d.hasTxPower ? String(d.txPower) : String()) +
+               "," + d.company + "," + String(d.serviceCount) + "," + d.service + "\n";
       }
       String fn = sdNextFileName(DIR_WIFI, "ble", "csv");
       if (sdWriteFile(fn, txt)) uiToast("BLE сохранён!", fn.substring(fn.lastIndexOf('/') + 1).c_str(), COL_GREEN, 1100);
@@ -710,7 +801,8 @@ void appNetRun() {
     {"Веб-доступ к microSD", MenuIcon::Web, "Скачивание файлов"},
     {"Точки доступа по каналам", MenuIcon::Spectrum, "Диапазон 2,4 ГГц"},
     {"Монитор кадров отключения", MenuIcon::Diagnostics},
-    {"Сканер BLE", MenuIcon::Bluetooth, "Поиск маяка по RSSI"}
+    {"Сканер BLE", MenuIcon::Bluetooth, "Реклама, сервисы и RSSI"},
+    {"Проверка своей точки", MenuIcon::Compare, "BSSID и защита Wi-Fi"}
   };
   int sel = 0;
   while (true) {
@@ -723,6 +815,7 @@ void appNetRun() {
     else if (sel == 3) netChannelChart();
     else if (sel == 4) netFrameMonitor();
     else if (sel == 5) netBleScanner();
+    else if (sel == 6) checkSavedAccessPoint();
     inputWaitRelease();
   }
   radioAllOff();

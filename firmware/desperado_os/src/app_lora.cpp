@@ -2,6 +2,7 @@
 #include "hw_core.h"
 #include "ui_menu.h"
 #include <RadioLib.h>
+#include "../../meshtastic/desperado/slot_identity.h"
 
 static Module s_loraMod(PIN_LORA_CS, PIN_LORA_DIO0, PIN_LORA_RST, PIN_LORA_DIO1,
                         spi3, SPISettings(2000000, MSBFIRST, SPI_MODE0));
@@ -29,7 +30,7 @@ static const LoRaPreset PRESETS[] = {
   { "Дальний 868.5",    868.500f, 125.0f, 12, 5, 0x12,  8 }
 };
 static const int PRESET_COUNT = sizeof(PRESETS) / sizeof(PRESETS[0]);
-static int s_presetIdx = 0;
+
 
 static bool loraApplyPreset(int idx, int8_t txPower) {
   if (txPower > LORA_MAX_TX_DBM) txPower = LORA_MAX_TX_DBM;
@@ -48,8 +49,9 @@ static void addChatLine(std::vector<String>& history, const String& line) {
 
 // 1. Чат / Мессенджер LoRa (RX + отправка текста с экранной клавиатуры!)
 static void loraChat() {
+  static int preset = 1;
   int8_t txPwr = 2;
-  if (!loraApplyPreset(s_presetIdx, txPwr)) {
+  if (!loraApplyPreset(preset, txPwr)) {
     uiToast("Ошибка SX1276", "Нет связи по SPI3", COL_RED);
     return;
   }
@@ -58,13 +60,13 @@ static void loraChat() {
   s_radio.startReceive();
 
   std::vector<String> history;
-  history.push_back("Канал: " + String(PRESETS[s_presetIdx].name));
+  history.push_back("Канал: " + String(PRESETS[preset].name));
   bool dirty = true;
 
   while (true) {
     if (s_rxDone) {
       s_rxDone = false;
-      uint8_t buf[96];
+      uint8_t buf[256];
       size_t len = s_radio.getPacketLength();
       len = min(len, sizeof(buf) - 1);
       if (len > 0 && s_radio.readData(buf, len) == RADIOLIB_ERR_NONE) {
@@ -72,7 +74,7 @@ static void loraChat() {
         String txt;
         for (size_t i = 0; i < len; i++) {
           uint8_t c = buf[i];
-          txt += (c >= 32 || c >= 0xC0) ? (char)c : '.';
+          txt += (c >= 32) ? (char)c : '.';
         }
         String line = "RX(" + String(s_radio.getRSSI(), 0) + "): " + txt;
         addChatLine(history, line);
@@ -92,26 +94,26 @@ static void loraChat() {
       for (int i = 0; i < vis && (start + i) < (int)history.size(); i++) {
         String s = history[start + i];
         uint16_t c = s.startsWith("TX:") ? COL_ACCENT : (s.startsWith("RX") ? COL_GREEN : COL_MUTED);
-        uiText(12, 48 + i * 17, utf8Clip(s, 41), c);
+        uiText(12, 48 + i * 17, utf8Clip(s, 29), c);
       }
-      uiFooter("OK Написать · ► Пресет · ◀ Выход");
+      uiFooter("OK Текст  ► Пресет  ◀ Выход");
       uiFlush();
     }
 
     KeyId k = inputPoll();
     if (k == KEY_LEFT) break;
     if (k == KEY_RIGHT) {
-      const int nextPreset = (s_presetIdx + 1) % PRESET_COUNT;
+      const int nextPreset = 1 + preset % (PRESET_COUNT - 1);
       s_radio.clearPacketReceivedAction();
       if (!loraApplyPreset(nextPreset, txPwr)) {
         uiToast("Ошибка смены пресета", "", COL_RED, 1100);
         break;
       }
-      s_presetIdx = nextPreset;
+      preset = nextPreset;
       s_rxDone = false;
       s_radio.setPacketReceivedAction(onLoraPacket);
       s_radio.startReceive();
-      addChatLine(history, "Канал: " + String(PRESETS[s_presetIdx].name));
+      addChatLine(history, "Канал: " + String(PRESETS[preset].name));
       dirty = true;
     } else if (!SAFE_NO_ELECTROLYTICS && (k == KEY_UP || k == KEY_DOWN)) {
       const int8_t nextPower = constrain(txPwr + (k == KEY_UP ? 2 : -2), 2, LORA_MAX_TX_DBM);
@@ -146,7 +148,8 @@ static void loraChat() {
 
 // 2. Монитор эфира / Meshtastic RX (HEX + ASCII + RSSI + SNR)
 static void loraRxMonitor() {
-  if (!loraApplyPreset(s_presetIdx, LORA_MAX_TX_DBM)) {
+  static int preset = 0;
+  if (!loraApplyPreset(preset, LORA_MAX_TX_DBM)) {
     uiToast("Ошибка SX1276", "Проверь SPI3", COL_RED);
     return;
   }
@@ -176,7 +179,7 @@ static void loraRxMonitor() {
           lastAscii += (buf[i] >= 32 && buf[i] <= 126) ? (char)buf[i] : '.';
         }
         sdAppendFile(String(DIR_LORA) + "/rx_log.txt",
-                     String(millis()/1000) + "s|" + PRESETS[s_presetIdx].name +
+                     String(millis()/1000) + "s|" + PRESETS[preset].name +
                      "|RSSI=" + String(lastRssi, 1) + "|SNR=" + String(lastSnr, 1) +
                      "|HEX=" + lastHex + "|TXT=" + lastAscii);
       }
@@ -188,23 +191,23 @@ static void loraRxMonitor() {
       liveNoise = s_radio.getRSSI(false);
 
       uiBegin("LoRa · Монитор RX", COL_ORANGE);
-      const auto& p = PRESETS[s_presetIdx];
+      const auto& p = PRESETS[preset];
       canvas->fillRoundRect(8, 34, SCREEN_W - 16, 42, 6, COL_CARD);
       canvas->drawRoundRect(8, 34, SCREEN_W - 16, 42, 6, COL_BORDER);
-      uiText(14, 49, String(p.name) + " (" + String(p.freq, 3) + " МГц)", COL_ORANGE, u8g2_font_6x13B_t_cyrillic);
-      uiText(14, 67, "BW:" + String((int)p.bw) + " SF:" + String(p.sf) + " Sync:0x" + String(p.sync, HEX) +
-                     "  Шум:" + String(liveNoise, 0) + "dBm", COL_MUTED);
+      uiText(14, 49, String(p.name) + " " + String(p.freq, 3), COL_ORANGE, UI_FONT);
+      uiText(14, 67, "BW" + String((int)p.bw) + " SF" + String(p.sf) + " · шум " + String(liveNoise, 0) + " dBm", COL_MUTED);
 
       canvas->fillRoundRect(8, 82, SCREEN_W - 16, 130, 6, COL_CARD);
       canvas->drawRoundRect(8, 82, SCREEN_W - 16, 130, 6, COL_BORDER);
-      uiText(14, 100, "Принято пакетов: " + String(pktCount), COL_GREEN, u8g2_font_6x13B_t_cyrillic);
+      uiText(14, 100, "Принято пакетов: " + String(pktCount), COL_GREEN, UI_FONT);
       if (pktCount > 0) {
         uiText(14, 120, "RSSI: " + String(lastRssi, 1) + " dBm   SNR: " + String(lastSnr, 1) + " dB", COL_YELLOW);
-        uiText(14, 142, "HEX: " + lastHex.substring(0, 34), COL_TEXT);
-        if (lastHex.length() > 34) uiText(14, 158, "     " + lastHex.substring(34), COL_TEXT);
-        uiText(14, 182, "TXT: " + lastAscii, COL_ACCENT);
+        uiText(14, 141, lastHex.substring(0, 27), COL_TEXT);
+        if (lastHex.length() > 27) uiText(14, 158, lastHex.substring(27, 54), COL_TEXT);
+        uiText(14, 175, lastHex.substring(54), COL_TEXT);
+        uiText(14, 198, "TXT: " + lastAscii, COL_ACCENT);
       } else {
-        uiTextCenter(148, "Слушаю эфир 868 МГц...", COL_MUTED, u8g2_font_6x13B_t_cyrillic);
+        uiTextCenter(148, "Слушаю эфир 868 МГц...", COL_MUTED, UI_FONT);
         uiTextCenter(168, "Все пакеты пишутся на microSD", COL_MUTED);
       }
       uiFooter("▲▼ Пресет · ◀ Выход");
@@ -213,16 +216,18 @@ static void loraRxMonitor() {
 
     KeyId k = inputPoll();
     if (k == KEY_UP || k == KEY_DOWN) {
-      const int nextPreset = (s_presetIdx + (k == KEY_DOWN ? 1 : PRESET_COUNT - 1)) % PRESET_COUNT;
+      const int nextPreset = (preset + (k == KEY_DOWN ? 1 : PRESET_COUNT - 1)) % PRESET_COUNT;
       s_radio.clearPacketReceivedAction();
       if (!loraApplyPreset(nextPreset, LORA_MAX_TX_DBM)) {
         uiToast("Ошибка смены пресета", "", COL_RED, 1100);
         break;
       }
-      s_presetIdx = nextPreset;
+      preset = nextPreset;
       s_rxDone = false;
       s_radio.setPacketReceivedAction(onLoraPacket);
       s_radio.startReceive();
+      pktCount = 0;
+      lastHex = lastAscii = "";
       lastPoll = 0;
     } else if (k == KEY_LEFT) break;
     delay(15);
@@ -281,7 +286,7 @@ static void loraSpectrum() {
     }
     uiText(10, 209, "863.0", COL_MUTED);
     uiText(122, 209, "866.5", COL_MUTED);
-    uiText(230, 209, "870 МГц", COL_MUTED);
+    uiText(207, 209, "870 МГц", COL_MUTED);
     uiFooter("OK Сброс пиков · ◀ Выход");
     uiFlush();
   }
@@ -289,7 +294,8 @@ static void loraSpectrum() {
 
 // 4. Поиск маяка / Трекер сигнала RSSI на выбранной частоте (только RX!)
 static void loraSignalTracker() {
-  if (!loraApplyPreset(s_presetIdx, LORA_MAX_TX_DBM)) {
+  static int preset = 0;
+  if (!loraApplyPreset(preset, LORA_MAX_TX_DBM)) {
     uiToast("Ошибка SX1276", "Нет связи по SPI3", COL_RED);
     return;
   }
@@ -305,7 +311,7 @@ static void loraSignalTracker() {
     head = (head + 1) % HIST;
 
     uiBegin("LoRa · Поиск сигнала", COL_ORANGE);
-    const auto& p = PRESETS[s_presetIdx];
+    const auto& p = PRESETS[preset];
     uiText(10, 44, String(p.name) + " · " + String(p.freq, 3) + " МГц", COL_MUTED);
     uint16_t rc = r > -70 ? COL_GREEN : (r > -95 ? COL_YELLOW : COL_ACCENT);
     uiText(10, 74, String(r, 0) + " dBm", rc, u8g2_font_10x20_t_cyrillic);
@@ -334,12 +340,12 @@ static void loraSignalTracker() {
     KeyId k = inputPoll();
     if (k == KEY_LEFT) break;
     if (k == KEY_UP || k == KEY_DOWN) {
-      const int nextPreset = (s_presetIdx + (k == KEY_DOWN ? 1 : PRESET_COUNT - 1)) % PRESET_COUNT;
+      const int nextPreset = (preset + (k == KEY_DOWN ? 1 : PRESET_COUNT - 1)) % PRESET_COUNT;
       if (!loraApplyPreset(nextPreset, LORA_MAX_TX_DBM)) {
         uiToast("Ошибка смены пресета", "", COL_RED, 1100);
         break;
       }
-      s_presetIdx = nextPreset;
+      preset = nextPreset;
       s_radio.startReceive();
     }
     delay(60);
@@ -348,12 +354,40 @@ static void loraSignalTracker() {
   hw.loraActive = false;
 }
 
+static void meshBoot() {
+  if (SAFE_NO_ELECTROLYTICS) {
+    uiToast("Сборка SAFE", "Для узла нужна сборка FULL", COL_YELLOW);
+    return;
+  }
+  const auto slot = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
+  if (!slotHasIdentity(slot, MESH_ID)) {
+    uiToast("Нет образа Meshtastic", "Установи mesh.bin из релиза", COL_YELLOW, 2200);
+    return;
+  }
+  uiBegin("Узел Meshtastic", COL_ORANGE);
+  uiTextCenter(72, "Телефон: приложение Meshtastic");
+  uiTextCenter(102, "Связь по Bluetooth LE", COL_ACCENT);
+  uiTextCenter(142, "Для возврата в dESPerado");
+  uiTextCenter(165, "держи ◀ две секунды", COL_YELLOW);
+  uiFooter("OK Запустить · ◀ Отмена");
+  uiFlush();
+  for (;;) {
+    KeyId key = inputPoll();
+    if (key == KEY_LEFT) return;
+    if (key == KEY_OK) break;
+    delay(12);
+  }
+  if (esp_ota_set_boot_partition(slot) == ESP_OK) ESP.restart();
+  uiToast("Ошибка образа Meshtastic", "Проверь прошивку раздела", COL_RED);
+}
+
 void appLoRaRun() {
   if (!hw.sx1276Ready) {
     uiToast("SX1276 не найден", "Проверь SPI3 (0x42!=0x12)", COL_RED, 1600);
     return;
   }
   const MenuItem items[] = {
+    {"Узел Meshtastic", MenuIcon::Radio, "Mesh · телефон по BLE"},
     {"Чат LoRa", MenuIcon::Chat, SAFE_NO_ELECTROLYTICS ? "TX/RX · до +2 dBm" : "TX/RX · до +20 dBm"},
     {"Монитор Meshtastic", MenuIcon::Receive, "Приём LoRa · HEX и ASCII"},
     {"Спектроанализатор", MenuIcon::Spectrum, "Диапазон 863–870 МГц"},
@@ -363,10 +397,11 @@ void appLoRaRun() {
   while (true) {
     if (uiChooseMenu("LoRa 868 МГц", COL_ORANGE, items, sel) == KEY_LEFT) break;
     inputWaitRelease();
-    if (sel == 0) loraChat();
-    else if (sel == 1) loraRxMonitor();
-    else if (sel == 2) loraSpectrum();
-    else if (sel == 3) loraSignalTracker();
+    if (sel == 0) meshBoot();
+    else if (sel == 1) loraChat();
+    else if (sel == 2) loraRxMonitor();
+    else if (sel == 3) loraSpectrum();
+    else if (sel == 4) loraSignalTracker();
     s_radio.sleep();
     hw.loraActive = false;
     inputWaitRelease();

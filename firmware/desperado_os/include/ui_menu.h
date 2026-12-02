@@ -7,7 +7,7 @@ enum class MenuIcon {
   Radio, Card, Wifi, Infrared, Folder, Diagnostics, Settings, Chat, Receive,
   Spectrum, Target, Read, Write, Compare, Router, Web, Bluetooth, Remote,
   Power, File, Note, Key, Timer, Flashlight, Brightness, Rotate, Calibrate, Sd,
-  Check, Back
+  Check, Back, Games
 };
 
 struct MenuItem {
