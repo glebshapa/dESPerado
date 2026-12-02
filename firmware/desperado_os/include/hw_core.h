@@ -20,9 +20,13 @@ public:
   void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) override;
   void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) override;
   void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override;
+  void clipRows(int top, int end);
+  void resetClip() { clipRows(0, _height); }
   uint16_t* getBuffer() const { return _buf; }
 private:
   uint16_t* _buf = nullptr;
+  int _clipTop = 0;
+  int _clipEnd;
 };
 
 extern SPIClass spi2;
@@ -57,7 +61,7 @@ void sx1276HardwareSleep();
 uint8_t sx1276ReadRegRaw(uint8_t addr);
 void pn532RfOff();
 
-// Кнопки AD Keyboard (дебаунс 24 мс для C5=100нФ; repeatLR=true только в клавиатуре!)
+// Кнопки AD Keyboard. repeatLR включает повтор горизонтальных стрелок.
 int inputReadMv();
 KeyId inputPoll(bool repeatLR = false);
 void inputWaitRelease();
@@ -75,13 +79,13 @@ inline void uiBegin(const String& title, uint16_t accent = COL_ACCENT) { uiBegin
 void uiFooter(const char* hint);
 inline void uiFooter(const String& hint) { uiFooter(hint.c_str()); }
 void uiFlush(const ScreenCorners* preview = nullptr);
+void uiFlushRows(int top, int end, const ScreenCorners* preview);
 void uiText(int x, int y, const String& s, uint16_t color = COL_TEXT, const uint8_t* font = nullptr);
 void uiTextCenter(int y, const String& s, uint16_t color = COL_TEXT, const uint8_t* font = nullptr);
 void uiToast(const char* line1, const char* line2 = "", uint16_t color = COL_GREEN, uint16_t ms = 1100);
 inline void uiToast(const String& l1, const String& l2, uint16_t color = COL_GREEN, uint16_t ms = 1100) {
   uiToast(l1.c_str(), l2.c_str(), color, ms);
 }
-void uiDrawMenuList(const char* const* items, int count, int selected, int startY = 34, int rowH = 26);
 bool uiConfirm(const char* title, const char* line1, const char* line2 = "");
 
 // Полноценная экранная клавиатура (abc / ABC / 123 / абв) с экранной кнопкой [ОТМ] и [ОК]

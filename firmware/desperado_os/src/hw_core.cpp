@@ -9,7 +9,7 @@
 // ============================================================
 // PsramCanvas16 — буфер 280x240 RGB565 в Octal PSRAM (134 КБ)
 // ============================================================
-PsramCanvas16::PsramCanvas16(uint16_t w, uint16_t h) : Adafruit_GFX(w, h) {
+PsramCanvas16::PsramCanvas16(uint16_t w, uint16_t h) : Adafruit_GFX(w, h), _clipEnd(h) {
   size_t bytes = (size_t)w * h * sizeof(uint16_t);
   _buf = (uint16_t*)ps_malloc(bytes);
   if (!_buf) _buf = (uint16_t*)malloc(bytes);
@@ -21,18 +21,19 @@ PsramCanvas16::~PsramCanvas16() {
 }
 
 void PsramCanvas16::drawPixel(int16_t x, int16_t y, uint16_t color) {
-  if (!_buf || x < 0 || y < 0 || x >= _width || y >= _height) return;
+  if (!_buf || x < 0 || x >= _width || y < _clipTop || y >= _clipEnd) return;
   _buf[y * _width + x] = color;
 }
 
 void PsramCanvas16::fillScreen(uint16_t color) {
   if (!_buf) return;
-  uint32_t n = (uint32_t)_width * _height;
-  for (uint32_t i = 0; i < n; i++) _buf[i] = color;
+  uint32_t start = (uint32_t)_width * _clipTop;
+  uint32_t end = (uint32_t)_width * _clipEnd;
+  for (uint32_t i = start; i < end; i++) _buf[i] = color;
 }
 
 void PsramCanvas16::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) {
-  if (!_buf || y < 0 || y >= _height || w <= 0) return;
+  if (!_buf || y < _clipTop || y >= _clipEnd || w <= 0) return;
   if (x < 0) { w += x; x = 0; }
   if (x + w > _width) w = _width - x;
   if (w <= 0) return;
@@ -42,8 +43,8 @@ void PsramCanvas16::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t colo
 
 void PsramCanvas16::drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) {
   if (!_buf || x < 0 || x >= _width || h <= 0) return;
-  if (y < 0) { h += y; y = 0; }
-  if (y + h > _height) h = _height - y;
+  if (y < _clipTop) { h += y - _clipTop; y = _clipTop; }
+  if (y + h > _clipEnd) h = _clipEnd - y;
   if (h <= 0) return;
   uint16_t* p = _buf + y * _width + x;
   for (int16_t i = 0; i < h; i++, p += _width) *p = color;
@@ -52,14 +53,19 @@ void PsramCanvas16::drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t colo
 void PsramCanvas16::fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) {
   if (!_buf || w <= 0 || h <= 0) return;
   if (x < 0) { w += x; x = 0; }
-  if (y < 0) { h += y; y = 0; }
+  if (y < _clipTop) { h += y - _clipTop; y = _clipTop; }
   if (x + w > _width) w = _width - x;
-  if (y + h > _height) h = _height - y;
+  if (y + h > _clipEnd) h = _clipEnd - y;
   if (w <= 0 || h <= 0) return;
   for (int16_t r = 0; r < h; r++) {
     uint16_t* row = _buf + (y + r) * _width + x;
     for (int16_t c = 0; c < w; c++) row[c] = color;
   }
+}
+
+void PsramCanvas16::clipRows(int top, int end) {
+  _clipTop = constrain(top, 0, _height);
+  _clipEnd = constrain(end, _clipTop, _height);
 }
 
 // ============================================================
@@ -236,12 +242,16 @@ void uiFooter(const char* hint) {
 }
 
 void uiFlush(const ScreenCorners* preview) {
+  uiFlushRows(0, SCREEN_H, preview);
+}
+
+void uiFlushRows(int top, int end, const ScreenCorners* preview) {
   if (!canvas || !canvas->getBuffer()) return;
   const ScreenCorners corners = preview ? *preview : uiScreenCorners();
   uint16_t* pixels = canvas->getBuffer();
   digitalWrite(PIN_SD_CS, HIGH);
   if (corners.isDefault()) {
-    tft.drawRGBBitmap(0, 0, pixels, SCREEN_W, SCREEN_H);
+    tft.drawRGBBitmap(0, top, pixels + top * SCREEN_W, SCREEN_W, end - top);
   } else {
     const ScreenProjection projection(corners);
     uint16_t row[SCREEN_W];
@@ -298,33 +308,6 @@ bool uiConfirm(const char* title, const char* line1, const char* line2) {
     if (k == KEY_LEFT || k == KEY_RIGHT) sel = 1 - sel;
     else if (k == KEY_OK) { inputWaitRelease(); return sel == 1; }
     delay(15);
-  }
-}
-
-void uiDrawMenuList(const char* const* items, int count, int selected, int startY, int rowH) {
-  if (!canvas) return;
-  int maxVisible = (SCREEN_H - 24 - startY) / rowH;
-  if (maxVisible < 1) maxVisible = 1;
-  int topIdx = 0;
-  if (selected >= maxVisible) topIdx = selected - maxVisible + 1;
-
-  for (int i = 0; i < maxVisible && (topIdx + i) < count; i++) {
-    int idx = topIdx + i;
-    int y = startY + i * rowH;
-    bool sel = (idx == selected);
-    canvas->fillRoundRect(8, y, SCREEN_W - 18, rowH - 3, 6, sel ? COL_CARD_SEL : COL_CARD);
-    canvas->drawRoundRect(8, y, SCREEN_W - 18, rowH - 3, 6, sel ? COL_ACCENT : COL_BORDER);
-    if (sel) canvas->fillRect(10, y + 4, 3, rowH - 11, COL_ACCENT);
-    uiText(18, y + (rowH / 2) + 3, items[idx], sel ? COL_TEXT : 0xCE79,
-           sel ? u8g2_font_6x13B_t_cyrillic : u8g2_font_6x13_t_cyrillic);
-  }
-
-  if (count > maxVisible) {
-    int barH = maxVisible * rowH - 4;
-    int thumbH = max(14, barH * maxVisible / count);
-    int thumbY = startY + (barH - thumbH) * topIdx / (count - maxVisible);
-    canvas->fillRect(SCREEN_W - 6, startY, 3, barH, COL_CARD);
-    canvas->fillRect(SCREEN_W - 6, thumbY, 3, thumbH, COL_ACCENT);
   }
 }
 

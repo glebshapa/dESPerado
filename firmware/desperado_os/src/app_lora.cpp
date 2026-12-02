@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "hw_core.h"
+#include "ui_menu.h"
 #include <RadioLib.h>
 
 static Module s_loraMod(PIN_LORA_CS, PIN_LORA_DIO0, PIN_LORA_RST, PIN_LORA_DIO1,
@@ -352,36 +353,22 @@ void appLoRaRun() {
     uiToast("SX1276 не найден", "Проверь SPI3 (0x42!=0x12)", COL_RED, 1600);
     return;
   }
-  const char* items[] = {
-    "Чат LoRa (клавиатура TX/RX)",
-    "Монитор Meshtastic / RX",
-    "Спектроанализатор 863–870",
-    "Поиск сигнала (RSSI-трекер)"
+  const MenuItem items[] = {
+    {"Чат LoRa", MenuIcon::Chat, SAFE_NO_ELECTROLYTICS ? "TX/RX · до +2 dBm" : "TX/RX · до +20 dBm"},
+    {"Монитор Meshtastic", MenuIcon::Receive, "Приём LoRa · HEX и ASCII"},
+    {"Спектроанализатор", MenuIcon::Spectrum, "Диапазон 863–870 МГц"},
+    {"Поиск сигнала", MenuIcon::Target, "График RSSI"}
   };
   int sel = 0;
   while (true) {
-    uiBegin("LoRa 868 МГц", COL_ORANGE);
-    uiDrawMenuList(items, 4, sel, 36, 30);
-    uiText(10, 174, String("SX1276 v0x") + String(hw.sxVersion, HEX) +
-                    (SAFE_NO_ELECTROLYTICS ? " · Лимит TX +2 dBm (SAFE)" : " · TX до +20 dBm"),
-           SAFE_NO_ELECTROLYTICS ? COL_YELLOW : COL_GREEN);
-    uiFooter("▲▼ Выбор · OK Вход · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel + 3) % 4;
-    else if (k == KEY_DOWN) sel = (sel + 1) % 4;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      if (sel == 0) loraChat();
-      else if (sel == 1) loraRxMonitor();
-      else if (sel == 2) loraSpectrum();
-      else if (sel == 3) loraSignalTracker();
-      s_radio.sleep();
-      hw.loraActive = false;
-      inputWaitRelease();
-    }
-    delay(15);
+    if (uiChooseMenu("LoRa 868 МГц", COL_ORANGE, items, sel) == KEY_LEFT) break;
+    inputWaitRelease();
+    if (sel == 0) loraChat();
+    else if (sel == 1) loraRxMonitor();
+    else if (sel == 2) loraSpectrum();
+    else if (sel == 3) loraSignalTracker();
+    s_radio.sleep();
+    hw.loraActive = false;
+    inputWaitRelease();
   }
 }

@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "hw_core.h"
+#include "ui_menu.h"
 #include "../../common/pn532_uid.h"
 
 static Adafruit_PN532 s_nfc(PIN_PN532_IRQ, -1, &Wire);
@@ -320,18 +321,10 @@ static void nfcSavedList() {
   if (files.empty()) { uiToast("Список пуст", "Нет файлов в /desperado/nfc", COL_YELLOW, 1300); return; }
   int sel = 0;
   while (!files.empty()) {
-    if (sel >= (int)files.size()) sel = (int)files.size() - 1;
-    uiBegin("NFC · Сохранённые", COL_RED);
-    std::vector<const char*> ptrs;
-    for (auto& f : files) ptrs.push_back(f.c_str());
-    uiDrawMenuList(ptrs.data(), (int)ptrs.size(), sel, 36, 26);
-    uiFooter("OK Читать · ► Удалить · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel - 1 + (int)files.size()) % (int)files.size();
-    else if (k == KEY_DOWN) sel = (sel + 1) % (int)files.size();
-    else if (k == KEY_LEFT) break;
+    const KeyId k = uiChooseMenu("NFC · Сохранённые", COL_RED, files.size(), sel,
+                                 [&](int i) { return MenuItem(files[i], MenuIcon::File); },
+                                 {"Читать", "Удалить"});
+    if (k == KEY_LEFT) break;
     else if (k == KEY_RIGHT) {
       if (uiConfirm("Удалить файл?", files[sel].c_str())) {
         sdDeleteFile(String(DIR_NFC) + "/" + files[sel]);
@@ -364,7 +357,6 @@ static void nfcSavedList() {
       }
       inputWaitRelease();
     }
-    delay(15);
   }
 }
 
@@ -375,37 +367,26 @@ void appNfcRun() {
   }
   pn532RfOff(); // В меню поле держим выключенным (~100 мА экономии!)
 
-  const char* items[] = {
-    "Чтение карты (UID + NDEF)",
-    "Страницы NTAG / Ultralight",
-    "Запись текста на NTAG21x",
-    "Сравнение 2 карт (Diff)",
-    "Сохранённые метки (SD)"
+  const MenuItem items[] = {
+    {"Чтение карты", MenuIcon::Read, "UID и NDEF"},
+    {"Страницы метки", MenuIcon::File, "NTAG / Ultralight"},
+    {"Запись текста", MenuIcon::Write, "Для перезаписываемых NTAG21x"},
+    {"Сравнение двух карт", MenuIcon::Compare, "Проверка совпадения UID"},
+    {"Сохранённые метки", MenuIcon::Folder, "Файлы на microSD"}
   };
   int sel = 0;
+  const String title = "NFC / RFID · PN532 v" + String((hw.pnVersion >> 16) & 0xFF) + "." +
+                       String((hw.pnVersion >> 8) & 0xFF);
   while (true) {
-    uiBegin("NFC / RFID 13.56", COL_RED);
-    uiDrawMenuList(items, 5, sel, 34, 28);
-    uiText(10, 198, "PN532 v" + String((hw.pnVersion >> 16) & 0xFF) + "." + String((hw.pnVersion >> 8) & 0xFF) +
-                    " · I2C 0x24 · Поле авто-выкл", COL_MUTED);
-    uiFooter("▲▼ Выбор · OK Вход · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel + 4) % 5;
-    else if (k == KEY_DOWN) sel = (sel + 1) % 5;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      if (sel == 0) nfcReadUid();
-      else if (sel == 1) nfcDumpMemory();
-      else if (sel == 2) nfcWriteNdef();
-      else if (sel == 3) nfcCompare();
-      else if (sel == 4) nfcSavedList();
-      pn532RfOff();
-      inputWaitRelease();
-    }
-    delay(15);
+    if (uiChooseMenu(title, COL_RED, items, sel) == KEY_LEFT) break;
+    inputWaitRelease();
+    if (sel == 0) nfcReadUid();
+    else if (sel == 1) nfcDumpMemory();
+    else if (sel == 2) nfcWriteNdef();
+    else if (sel == 3) nfcCompare();
+    else if (sel == 4) nfcSavedList();
+    pn532RfOff();
+    inputWaitRelease();
   }
   pn532RfOff();
 }

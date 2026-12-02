@@ -3,25 +3,20 @@
 #include "config.h"
 #include "hw_core.h"
 #include "apps.h"
+#include "ui_menu.h"
 
-static const char* MAIN_MENU[] = {
-  "1. LoRa 868 МГц (Чат/Спектр)",
-  "2. NFC / RFID 13.56 (PN532)",
-  "3. Сети Wi-Fi / BLE / WebSD",
-  "4. ИК-пульт (приём / передача)",
-  "5. Файлы SD и Инструменты",
-  "6. Диагностика железа",
-  "7. Настройки"
+static const MenuItem MAIN_MENU[] = {
+  {"LoRa", MenuIcon::Radio, "868 МГц · Чат, приём и спектр", COL_ORANGE},
+  {"NFC / RFID", MenuIcon::Card, "PN532 · 13,56 МГц", COL_RED},
+  {"Сети Wi-Fi и BLE", MenuIcon::Wifi, "Аудит, маяки и WebSD", COL_ACCENT},
+  {"ИК-пульт", MenuIcon::Infrared, "Приём и передача", COL_YELLOW},
+  {"Файлы и инструменты", MenuIcon::Folder, "microSD, заметки и утилиты", COL_PURPLE},
+  {"Диагностика железа", MenuIcon::Diagnostics, "Модули, память и кнопки", COL_GREEN},
+  {"Настройки", MenuIcon::Settings, "Экран, microSD и Wi-Fi", COL_ACCENT}
 };
-static const int MAIN_COUNT = sizeof(MAIN_MENU) / sizeof(MAIN_MENU[0]);
+static constexpr char TITLE[] = "dESPerado OS v" FW_VERSION;
+static constexpr MenuControls CONTROLS{"Открыть", nullptr, nullptr};
 static int s_menuSel = 0;
-
-static void drawMainMenu() {
-  uiBegin("dESPerado OS v" FW_VERSION, COL_ACCENT);
-  uiDrawMenuList(MAIN_MENU, MAIN_COUNT, s_menuSel, 34, 26);
-  uiFooter("▲▼ Выбор · OK/► Вход");
-  uiFlush();
-}
 
 void setup() {
   Serial.begin(115200);
@@ -32,7 +27,7 @@ void setup() {
   hwInitAll();
   if (!canvas || !canvas->getBuffer()) return;
   Serial.println("[BOOT] Drawing main menu");
-  drawMainMenu();
+  uiShowMenuCard(TITLE, COL_ACCENT, MAIN_MENU[0], sizeof(MAIN_MENU) / sizeof(MAIN_MENU[0]), 0, CONTROLS);
   Serial.println("[BOOT] Main menu ready");
 }
 
@@ -41,14 +36,8 @@ void loop() {
     delay(1000);
     return;
   }
-  KeyId k = inputPoll();
-  if (k == KEY_UP) {
-    s_menuSel = (s_menuSel - 1 + MAIN_COUNT) % MAIN_COUNT;
-    drawMainMenu();
-  } else if (k == KEY_DOWN) {
-    s_menuSel = (s_menuSel + 1) % MAIN_COUNT;
-    drawMainMenu();
-  } else if (k == KEY_OK || k == KEY_RIGHT) {
+  const KeyId k = uiChooseMenu(TITLE, COL_ACCENT, MAIN_MENU, s_menuSel, CONTROLS);
+  if (k == KEY_OK || k == KEY_RIGHT) {
     inputWaitRelease();
     switch (s_menuSel) {
       case 0: radioAllOff(); appLoRaRun(); radioAllOff(); break;
@@ -60,7 +49,7 @@ void loop() {
       case 6: appSettingsRun(); break;
     }
     inputWaitRelease();
-    drawMainMenu();
+  } else {
+    inputWaitRelease();
   }
-  delay(10);
 }

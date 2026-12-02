@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "hw_core.h"
+#include "ui_menu.h"
 #include <WiFi.h>
 #include <esp_system.h>
 
@@ -51,18 +52,10 @@ static void browseFolder(const char* dirPath, const char* title) {
   if (files.empty()) { uiToast("Папка пуста", dirPath, COL_YELLOW, 1100); return; }
   int sel = 0;
   while (!files.empty()) {
-    if (sel >= (int)files.size()) sel = (int)files.size() - 1;
-    uiBegin(title, COL_GREEN);
-    std::vector<const char*> ptrs;
-    for (auto& f : files) ptrs.push_back(f.c_str());
-    uiDrawMenuList(ptrs.data(), (int)ptrs.size(), sel, 36, 26);
-    uiFooter("OK Читать · ► Удалить · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel - 1 + (int)files.size()) % (int)files.size();
-    else if (k == KEY_DOWN) sel = (sel + 1) % (int)files.size();
-    else if (k == KEY_LEFT) break;
+    const KeyId k = uiChooseMenu(title, COL_GREEN, files.size(), sel,
+                                 [&](int i) { return MenuItem(files[i], MenuIcon::File); },
+                                 {"Читать", "Удалить"});
+    if (k == KEY_LEFT) break;
     else if (k == KEY_RIGHT) {
       if (uiConfirm("Удалить файл?", files[sel].c_str())) {
         sdDeleteFile(String(dirPath) + "/" + files[sel]);
@@ -73,18 +66,17 @@ static void browseFolder(const char* dirPath, const char* title) {
       viewTextFile(String(dirPath) + "/" + files[sel], files[sel]);
       inputWaitRelease();
     }
-    delay(15);
   }
 }
 
 static void toolFileManager() {
   if (!hw.sdReady && !sdMount()) { uiToast("microSD не найдена", "Вставь карту FAT32", COL_RED, 1400); return; }
-  const char* folders[] = {
-    "Логи LoRa (/lora)",
-    "Метки NFC (/nfc)",
-    "Сканы Wi-Fi и BLE (/wifi)",
-    "ИК-пульты (/ir)",
-    "Заметки и пароли (/notes)"
+  const MenuItem folders[] = {
+    {"Логи LoRa", MenuIcon::Radio, "/lora"},
+    {"Метки NFC", MenuIcon::Card, "/nfc"},
+    {"Сканы Wi-Fi и BLE", MenuIcon::Wifi, "/wifi"},
+    {"ИК-пульты", MenuIcon::Remote, "/ir"},
+    {"Заметки и пароли", MenuIcon::Note, "/notes"}
   };
   const char* paths[] = { DIR_LORA, DIR_NFC, DIR_WIFI, DIR_IR, DIR_NOTES };
 
@@ -92,25 +84,14 @@ static void toolFileManager() {
   uint64_t totalMB = SD.totalBytes() / (1024ULL * 1024ULL);
   uint64_t usedMB  = SD.usedBytes() / (1024ULL * 1024ULL);
   digitalWrite(PIN_SD_CS, HIGH);
+  const String title = "microSD · " + String((uint32_t)usedMB) + " / " + String((uint32_t)totalMB) + " МБ";
 
   int sel = 0;
   while (true) {
-    uiBegin("Файлы microSD", COL_GREEN);
-    uiDrawMenuList(folders, 5, sel, 34, 28);
-    uiText(10, 196, "Карта: " + String((uint32_t)totalMB) + " МБ · Занято: " + String((uint32_t)usedMB) + " МБ", COL_MUTED);
-    uiFooter("▲▼ Папка · OK Открыть · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel + 4) % 5;
-    else if (k == KEY_DOWN) sel = (sel + 1) % 5;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      browseFolder(paths[sel], folders[sel]);
-      inputWaitRelease();
-    }
-    delay(15);
+    if (uiChooseMenu(title, COL_GREEN, folders, sel) == KEY_LEFT) break;
+    inputWaitRelease();
+    browseFolder(paths[sel], folders[sel].title.c_str());
+    inputWaitRelease();
   }
 }
 
@@ -240,33 +221,22 @@ static void toolFlashlight() {
 }
 
 void appToolsRun() {
-  const char* items[] = {
-    "Менеджер файлов microSD",
-    "Новая заметка (клавиатура)",
-    "Генератор паролей (TRNG)",
-    "Секундомер",
-    "Фонарик (экран 100%)"
+  const MenuItem items[] = {
+    {"Менеджер файлов", MenuIcon::Folder, "Папки microSD"},
+    {"Новая заметка", MenuIcon::Note, "Ввод с экранной клавиатуры"},
+    {"Генератор паролей", MenuIcon::Key, "Длина от 8 до 20 символов"},
+    {"Секундомер", MenuIcon::Timer},
+    {"Фонарик", MenuIcon::Flashlight, "Яркость экрана 100%"}
   };
   int sel = 0;
   while (true) {
-    uiBegin("Файлы и Инструменты", COL_PURPLE);
-    uiDrawMenuList(items, 5, sel, 34, 28);
-    uiFooter("▲▼ Выбор · OK Вход · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel + 4) % 5;
-    else if (k == KEY_DOWN) sel = (sel + 1) % 5;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      if (sel == 0) toolFileManager();
-      else if (sel == 1) toolCreateNote();
-      else if (sel == 2) toolPassGen();
-      else if (sel == 3) toolStopwatch();
-      else if (sel == 4) toolFlashlight();
-      inputWaitRelease();
-    }
-    delay(15);
+    if (uiChooseMenu("Файлы и инструменты", COL_PURPLE, items, sel) == KEY_LEFT) break;
+    inputWaitRelease();
+    if (sel == 0) toolFileManager();
+    else if (sel == 1) toolCreateNote();
+    else if (sel == 2) toolPassGen();
+    else if (sel == 3) toolStopwatch();
+    else if (sel == 4) toolFlashlight();
+    inputWaitRelease();
   }
 }

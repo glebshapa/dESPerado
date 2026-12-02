@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "hw_core.h"
+#include "ui_menu.h"
 #include "net_export.h"
 #include <WiFi.h>
 #include <WebServer.h>
@@ -87,20 +88,13 @@ static bool doWifiScan(std::vector<WifiItem>& list) {
 }
 
 static void saveWifiAudit(const std::vector<WifiItem>& nets) {
-  const char* forms[] = { "HTML для браузера", "CSV для таблицы" };
+  const MenuItem forms[] = {
+    {"HTML для браузера", MenuIcon::Web},
+    {"CSV для таблицы", MenuIcon::File}
+  };
   int sel = 0;
   inputWaitRelease();
-  while (true) {
-    uiBegin("Экспорт аудита Wi-Fi", COL_ACCENT);
-    uiDrawMenuList(forms, 2, sel, 48, 34);
-    uiFooter("OK Сохранить на SD · ◀ Назад");
-    uiFlush();
-    const KeyId key = inputPoll();
-    if (key == KEY_LEFT) return;
-    if (key == KEY_UP || key == KEY_DOWN) sel = 1 - sel;
-    if (key == KEY_OK) break;
-    delay(15);
-  }
+  if (uiChooseMenu("Экспорт аудита Wi-Fi", COL_ACCENT, forms, sel, {"На microSD"}) == KEY_LEFT) return;
   inputWaitRelease();
 
   const bool asHtml = sel == 0;
@@ -188,31 +182,15 @@ static void netWifiScanner() {
   if (nets.empty()) { uiToast("Сети не найдены", "", COL_YELLOW, 1200); return; }
 
   int sel = 0;
+  const String title = "Wi-Fi · Точек: " + String(nets.size());
   while (true) {
-    if (nets.empty()) break;
-    if (sel >= (int)nets.size()) sel = 0;
-    uiBegin("Wi-Fi (" + String(nets.size()) + " сетей)", COL_ACCENT);
-    int maxVis = 5;
-    int top = (sel >= maxVis) ? (sel - maxVis + 1) : 0;
-    for (int i = 0; i < maxVis && (top + i) < (int)nets.size(); i++) {
-      int idx = top + i;
-      int y = 34 + i * 36;
-      bool s = (idx == sel);
-      canvas->fillRoundRect(6, y, SCREEN_W - 14, 32, 5, s ? COL_CARD_SEL : COL_CARD);
-      canvas->drawRoundRect(6, y, SCREEN_W - 14, 32, 5, s ? COL_ACCENT : COL_BORDER);
-      uiText(12, y + 14, utf8Clip(networkName(nets[idx]), 28), s ? COL_TEXT : 0xCE79,
-             s ? u8g2_font_6x13B_t_cyrillic : u8g2_font_6x13_t_cyrillic);
-      String sub = "CH" + String(nets[idx].ch) + " · " + String(nets[idx].rssi) + " dBm · " + authStr(nets[idx].enc);
-      uint16_t rc = nets[idx].rssi > -60 ? COL_GREEN : (nets[idx].rssi > -80 ? COL_YELLOW : COL_MUTED);
-      uiText(12, y + 28, sub, rc);
-    }
-    uiFooter("OK Карточка · ► Экспорт · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel - 1 + (int)nets.size()) % (int)nets.size();
-    else if (k == KEY_DOWN) sel = (sel + 1) % (int)nets.size();
-    else if (k == KEY_LEFT) break;
+    const KeyId k = uiChooseMenu(title, COL_ACCENT, nets.size(), sel, [&](int i) {
+      const auto& it = nets[i];
+      const String detail = "CH" + String(it.ch) + " · " + String(it.rssi) + " dBm · " + authStr(it.enc);
+      const uint16_t color = it.rssi > -60 ? COL_GREEN : (it.rssi > -80 ? COL_YELLOW : COL_MUTED);
+      return MenuItem(networkName(it), MenuIcon::Wifi, detail, color);
+    }, {"Подробнее", "Экспорт"});
+    if (k == KEY_LEFT) break;
     else if (k == KEY_RIGHT) {
       saveWifiAudit(nets);
       inputWaitRelease();
@@ -247,7 +225,6 @@ static void netWifiScanner() {
       }
       inputWaitRelease();
     }
-    delay(15);
   }
 }
 
@@ -439,32 +416,23 @@ static void netConnectedTools() {
     }
   }
 
-  const char* items[] = {
-    "Проверка TCP-портов шлюза",
-    "Отключить Wi-Fi (экономия)"
-  };
   int sel = 0;
   while (refreshWifiConnection()) {
-    uiBegin("Wi-Fi · Утилиты", COL_GREEN);
-    uiDrawMenuList(items, 2, sel, 36, 30);
-    canvas->fillRoundRect(8, 134, SCREEN_W - 16, 76, 6, COL_CARD);
-    canvas->drawRoundRect(8, 134, SCREEN_W - 16, 76, 6, COL_BORDER);
-    uiText(14, 154, "Сеть: " + utf8Clip(WiFi.SSID(), 26), COL_TEXT);
-    uiText(14, 174, "IP: " + hw.wifiIp + "  GW: " + WiFi.gatewayIP().toString(), COL_ACCENT);
-    uiText(14, 194, "RSSI: " + String(WiFi.RSSI()) + " dBm", COL_GREEN);
-    uiFooter("▲▼ Выбор · OK Вход · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP || k == KEY_DOWN) sel = 1 - sel;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      if (sel == 0) netPortScanner();
-      else { radioAllOff(); uiToast("Wi-Fi отключён", "", COL_YELLOW, 900); break; }
-      inputWaitRelease();
+    const MenuItem items[] = {
+      {"TCP-порты шлюза", MenuIcon::Router, "Шлюз " + WiFi.gatewayIP().toString()},
+      {"Отключить Wi-Fi", MenuIcon::Power, WiFi.SSID() + " · " + String(WiFi.RSSI()) + " dBm"}
+    };
+    if (uiChooseMenu("Wi-Fi · IP " + hw.wifiIp, COL_GREEN, items, sel, {},
+                     nullptr, refreshWifiConnection) == KEY_LEFT) break;
+    inputWaitRelease();
+    if (sel == 0) {
+      netPortScanner();
+    } else {
+      radioAllOff();
+      uiToast("Wi-Fi отключён", "", COL_YELLOW, 900);
+      break;
     }
-    delay(15);
+    inputWaitRelease();
   }
 }
 
@@ -711,26 +679,13 @@ static void netBleScanner() {
   if (devs.empty()) { uiToast("BLE не найдены", "Поблизости тихо", COL_YELLOW, 1200); return; }
 
   int sel = 0;
+  const String title = "BLE · Устройств: " + String(devs.size());
   while (true) {
-    uiBegin("BLE (" + String(devs.size()) + " устр.)", COL_ACCENT);
-    int maxVis = 5;
-    int top = (sel >= maxVis) ? (sel - maxVis + 1) : 0;
-    for (int i = 0; i < maxVis && (top + i) < (int)devs.size(); i++) {
-      int idx = top + i;
-      int y = 34 + i * 36;
-      bool s = (idx == sel);
-      canvas->fillRoundRect(6, y, SCREEN_W - 14, 32, 5, s ? COL_CARD_SEL : COL_CARD);
-      canvas->drawRoundRect(6, y, SCREEN_W - 14, 32, 5, s ? COL_ACCENT : COL_BORDER);
-      uiText(12, y + 14, utf8Clip(devs[idx].name, 26), s ? COL_TEXT : 0xCE79);
-      uiText(12, y + 28, devs[idx].addr + " · " + String(devs[idx].rssi) + " dBm", COL_MUTED);
-    }
-    uiFooter("OK Радар · ► CSV на SD · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel - 1 + (int)devs.size()) % (int)devs.size();
-    else if (k == KEY_DOWN) sel = (sel + 1) % (int)devs.size();
-    else if (k == KEY_LEFT) break;
+    const KeyId k = uiChooseMenu(title, COL_ACCENT, devs.size(), sel, [&](int i) {
+      const auto& it = devs[i];
+      return MenuItem(it.name, MenuIcon::Bluetooth, it.addr + " · " + String(it.rssi) + " dBm");
+    }, {"Радар", "CSV на SD"});
+    if (k == KEY_LEFT) break;
     else if (k == KEY_OK) {
       inputWaitRelease();
       bleRadar(devs[sel].addr, devs[sel].name);
@@ -745,47 +700,30 @@ static void netBleScanner() {
       if (sdWriteFile(fn, txt)) uiToast("BLE сохранён!", fn.substring(fn.lastIndexOf('/') + 1).c_str(), COL_GREEN, 1100);
       else uiToast("Ошибка SD", "Нет карты", COL_RED, 1100);
     }
-    delay(15);
   }
 }
 
 void appNetRun() {
-  const char* items[] = {
-    "Аудит Wi-Fi / подключение",
-    "Утилиты маршрутизатора",
-    "Веб-доступ к microSD",
-    "Точки доступа по каналам",
-    "Монитор кадров отключения",
-    "Сканер BLE + Поиск маяка"
+  const MenuItem items[] = {
+    {"Аудит Wi-Fi", MenuIcon::Wifi, "Подключение и отчёты"},
+    {"Утилиты маршрутизатора", MenuIcon::Router},
+    {"Веб-доступ к microSD", MenuIcon::Web, "Скачивание файлов"},
+    {"Точки доступа по каналам", MenuIcon::Spectrum, "Диапазон 2,4 ГГц"},
+    {"Монитор кадров отключения", MenuIcon::Diagnostics},
+    {"Сканер BLE", MenuIcon::Bluetooth, "Поиск маяка по RSSI"}
   };
-  const int count = sizeof(items) / sizeof(items[0]);
   int sel = 0;
   while (true) {
-    uiBegin("Сети Wi-Fi и BLE", COL_ACCENT);
-    uiDrawMenuList(items, count, sel, 32, 27);
-    if (refreshWifiConnection()) {
-      uiText(10, 211, "Подключён: " + hw.wifiIp, COL_GREEN);
-    } else {
-      uiText(10, 211, "Wi-Fi отключён от сети", COL_MUTED);
-    }
-    uiFooter("▲▼ Выбор · OK Вход · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel + count - 1) % count;
-    else if (k == KEY_DOWN) sel = (sel + 1) % count;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      if (sel == 0) netWifiScanner();
-      else if (sel == 1) netConnectedTools();
-      else if (sel == 2) netWebFileManager();
-      else if (sel == 3) netChannelChart();
-      else if (sel == 4) netFrameMonitor();
-      else if (sel == 5) netBleScanner();
-      inputWaitRelease();
-    }
-    delay(15);
+    const String title = refreshWifiConnection() ? "Сети · IP " + hw.wifiIp : String("Сети Wi-Fi и BLE");
+    if (uiChooseMenu(title, COL_ACCENT, items, sel) == KEY_LEFT) break;
+    inputWaitRelease();
+    if (sel == 0) netWifiScanner();
+    else if (sel == 1) netConnectedTools();
+    else if (sel == 2) netWebFileManager();
+    else if (sel == 3) netChannelChart();
+    else if (sel == 4) netFrameMonitor();
+    else if (sel == 5) netBleScanner();
+    inputWaitRelease();
   }
   radioAllOff();
 }

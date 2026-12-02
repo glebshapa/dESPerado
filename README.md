@@ -6,9 +6,9 @@
 - **Прошивка** — [dESPerado OS](firmware/desperado_os) и [диагностическая сборка](firmware/bringup_test).
 - **Эксплуатация** — [руководство по всем пунктам меню](docs/user-guide.md), [калибровка экрана](docs/user-guide.md#калибровка-экрана), [проверки после сборки](docs/testing.md), [история изменений](CHANGELOG.md).
 
-| Главное меню dESPerado OS 2.2.0 | Рабочий прототип |
+| Главное меню dESPerado OS 2.4.0 | Рабочий прототип |
 | :---: | :---: |
-| <img src="docs/images/main-menu.png" width="400" alt="Реконструкция главного меню dESPerado OS 2.2.0"> | <img src="docs/images/prototype.jpg" width="250" alt="Фото рабочего прототипа dESPerado. Дисплей показывает завершение загрузки в режиме FULL"> |
+| <img src="docs/images/menu-card-v2.4.0.png" width="400" alt="Карточка Сети Wi-Fi и BLE в главном меню dESPerado OS 2.4.0"> | <img src="docs/images/prototype.jpg" width="250" alt="Фото рабочего прототипа dESPerado. Дисплей показывает завершение загрузки в режиме FULL"> |
 
 ## Компоненты
 
@@ -69,12 +69,12 @@ pio device monitor --port PORT --baud 115200
 Для записи готового образа нужен esptool 4.x. В примере для обновления подставь реальное имя файла и порт.
 
 ```sh
-python3 -m esptool --chip esp32s3 --port PORT write_flash 0x10000 desperado-os-v2.3.0-app.bin
+python3 -m esptool --chip esp32s3 --port PORT write_flash 0x10000 desperado-os-v2.4.0-app.bin
 ```
 
 ## Сетевой аудит
 
-Открой **Сети Wi-Fi / BLE / WebSD → Аудит Wi-Fi / подключение**. Список показывает объявления точек доступа 2,4 ГГц, их канал, RSSI и тип защиты. Кнопка ► открывает экспорт отчёта HTML или CSV. Пункт **Веб-доступ к microSD** показывает пароль временной точки доступа и адрес страницы для скачивания. См. [пошаговый сценарий и трактовку результатов](docs/testing.md#аудит-wi-fi).
+Открой **Сети Wi-Fi и BLE → Аудит Wi-Fi**. Карточки точек доступа 2,4 ГГц показывают канал, RSSI и тип защиты. Кнопка ► открывает экспорт отчёта HTML или CSV. Пункт **Веб-доступ к microSD** показывает пароль временной точки доступа и адрес страницы для скачивания. [Пошаговая проверка аудита](docs/testing.md#аудит-wi-fi)
 
 ## Экраны прошивки
 

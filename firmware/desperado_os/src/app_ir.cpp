@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "hw_core.h"
+#include "ui_menu.h"
 #include <IRremoteESP8266.h>
 #include <IRrecv.h>
 #include <IRsend.h>
@@ -211,18 +212,10 @@ static void irSavedRemotes() {
   if (files.empty()) { uiToast("Нет сохранённых ИК", "Сначала запиши пульт", COL_YELLOW, 1300); return; }
   int sel = 0;
   while (!files.empty()) {
-    if (sel >= (int)files.size()) sel = (int)files.size() - 1;
-    uiBegin("ИК · Сохранённые", COL_YELLOW);
-    std::vector<const char*> ptrs;
-    for (auto& f : files) ptrs.push_back(f.c_str());
-    uiDrawMenuList(ptrs.data(), (int)ptrs.size(), sel, 36, 26);
-    uiFooter("OK Отправить · ► Удалить · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel - 1 + (int)files.size()) % (int)files.size();
-    else if (k == KEY_DOWN) sel = (sel + 1) % (int)files.size();
-    else if (k == KEY_LEFT) break;
+    const KeyId k = uiChooseMenu("ИК · Сохранённые", COL_YELLOW, files.size(), sel,
+                                 [&](int i) { return MenuItem(files[i], MenuIcon::Remote); },
+                                 {"Отправить", "Удалить"});
+    if (k == KEY_LEFT) break;
     else if (k == KEY_RIGHT) {
       if (uiConfirm("Удалить ИК-кнопку?", files[sel].c_str())) {
         sdDeleteFile(String(DIR_IR) + "/" + files[sel]);
@@ -281,7 +274,6 @@ static void irSavedRemotes() {
         } else uiToast("Ошибка ИК-файла", "", COL_RED, 1000);
       } else uiToast("Неизвестный формат ИК", "", COL_RED, 1000);
     }
-    delay(15);
   }
 }
 
@@ -317,34 +309,22 @@ static void irTxTest() {
 }
 
 void appIrRun() {
-  const char* items[] = {
-    "Приём и запись (Протокол + RAW)",
-    "Универсальный ТВ (POWER x9)",
-    "Сохранённые пульты (SD)",
-    "Тест ИК-передатчика (GPIO40)"
+  const MenuItem items[] = {
+    {"Приём и запись", MenuIcon::Receive, "Протокол или RAW"},
+    {"Универсальный ТВ", MenuIcon::Power, "Девять команд POWER"},
+    {"Сохранённые пульты", MenuIcon::Remote, "Команды на microSD"},
+    {"Тест ИК-передатчика", MenuIcon::Diagnostics, "GPIO40 · 38 кГц"}
   };
   int sel = 0;
   while (true) {
-    uiBegin("ИК-пульт (38 кГц)", COL_YELLOW);
-    uiDrawMenuList(items, 4, sel, 36, 30);
-    uiText(10, 174, "RX: GPIO39 · TX: GPIO40 · 38 кГц", COL_MUTED);
-    uiFooter("▲▼ Выбор · OK Вход · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_UP) sel = (sel + 3) % 4;
-    else if (k == KEY_DOWN) sel = (sel + 1) % 4;
-    else if (k == KEY_LEFT) break;
-    else if (k == KEY_OK || k == KEY_RIGHT) {
-      inputWaitRelease();
-      if (sel == 0) irCapture();
-      else if (sel == 1) irTvUniversal();
-      else if (sel == 2) irSavedRemotes();
-      else if (sel == 3) irTxTest();
-      irStop();
-      inputWaitRelease();
-    }
-    delay(15);
+    if (uiChooseMenu("ИК-пульт · 38 кГц", COL_YELLOW, items, sel) == KEY_LEFT) break;
+    inputWaitRelease();
+    if (sel == 0) irCapture();
+    else if (sel == 1) irTvUniversal();
+    else if (sel == 2) irSavedRemotes();
+    else if (sel == 3) irTxTest();
+    irStop();
+    inputWaitRelease();
   }
   irStop();
 }
