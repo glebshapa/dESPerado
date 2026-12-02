@@ -4,7 +4,7 @@
 
 - **Сборка** — [интерактивная HTML-схема](docs/wiring_guide.html), [54 шага пайки](docs/soldering_steps.md), [распиновка](docs/pinout.md).
 - **Прошивка** — [dESPerado OS](firmware/desperado_os) и [диагностическая сборка](firmware/bringup_test).
-- **Эксплуатация** — [проверки после сборки и сетевой аудит](docs/testing.md), [история изменений](CHANGELOG.md).
+- **Эксплуатация** — [руководство по всем пунктам меню](docs/user-guide.md), [калибровка экрана](docs/user-guide.md#калибровка-экрана), [проверки после сборки](docs/testing.md), [история изменений](CHANGELOG.md).
 
 | Главное меню dESPerado OS 2.2.0 | Рабочий прототип |
 | :---: | :---: |
@@ -69,7 +69,7 @@ pio device monitor --port PORT --baud 115200
 Для записи готового образа нужен esptool 4.x. В примере для обновления подставь реальное имя файла и порт.
 
 ```sh
-python3 -m esptool --chip esp32s3 --port PORT write_flash 0x10000 desperado-os-v2.2.0-app.bin
+python3 -m esptool --chip esp32s3 --port PORT write_flash 0x10000 desperado-os-v2.3.0-app.bin
 ```
 
 ## Сетевой аудит

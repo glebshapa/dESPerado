@@ -1,7 +1,9 @@
 #include "hw_core.h"
+#include "ok_button.h"
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <math.h>
+#include <atomic>
 #include <new>
 
 // ============================================================
@@ -70,6 +72,8 @@ PsramCanvas16* canvas = nullptr;
 U8G2_FOR_ADAFRUIT_GFX u8f;
 Preferences prefs;
 HwState hw;
+static constexpr char SCREEN_CORNERS_KEY[] = "screen_quad";
+static ScreenCorners s_screenCorners; // Координаты при DEFAULT_ROT.
 
 // ============================================================
 // UTF-8 безопасная обрезка строк (не рвёт кириллицу!)
@@ -164,6 +168,21 @@ void uiSetRotation(uint8_t rot) {
   prefs.putUChar("rot_v2", hw.rotation);
 }
 
+ScreenCorners uiScreenCorners() {
+  return hw.rotation == DEFAULT_ROT ? s_screenCorners : s_screenCorners.flipped();
+}
+
+bool uiSaveScreenCorners(const ScreenCorners& corners) {
+  if (!corners.isValid()) return false;
+  const ScreenCorners saved = hw.rotation == DEFAULT_ROT ? corners : corners.flipped();
+  if (prefs.putBytes(SCREEN_CORNERS_KEY, saved.points, sizeof(saved.points)) != sizeof(saved.points)) {
+    return false;
+  }
+  s_screenCorners = saved;
+  Serial.println("[TFT] Calibration saved");
+  return true;
+}
+
 void uiText(int x, int y, const String& s, uint16_t color, const uint8_t* font) {
   if (!canvas) return;
   u8f.setFont(font ? font : u8g2_font_6x13_t_cyrillic);
@@ -216,10 +235,27 @@ void uiFooter(const char* hint) {
   uiText(6, SCREEN_H - 6, hint, COL_MUTED, u8g2_font_6x13_t_cyrillic);
 }
 
-void uiFlush() {
+void uiFlush(const ScreenCorners* preview) {
   if (!canvas || !canvas->getBuffer()) return;
+  const ScreenCorners corners = preview ? *preview : uiScreenCorners();
+  uint16_t* pixels = canvas->getBuffer();
   digitalWrite(PIN_SD_CS, HIGH);
-  tft.drawRGBBitmap(0, 0, canvas->getBuffer(), SCREEN_W, SCREEN_H);
+  if (corners.isDefault()) {
+    tft.drawRGBBitmap(0, 0, pixels, SCREEN_W, SCREEN_H);
+  } else {
+    const ScreenProjection projection(corners);
+    uint16_t row[SCREEN_W];
+    tft.startWrite();
+    tft.setAddrWindow(0, 0, SCREEN_W, SCREEN_H);
+    for (int y = 0; y < SCREEN_H; ++y) {
+      for (int x = 0; x < SCREEN_W; ++x) {
+        const int source = projection.sourceIndex(x, y);
+        row[x] = source < 0 ? ST77XX_BLACK : pixels[source];
+      }
+      tft.writePixels(row, SCREEN_W);
+    }
+    tft.endWrite();
+  }
   digitalWrite(PIN_TFT_CS, HIGH);
 }
 
@@ -295,7 +331,7 @@ void uiDrawMenuList(const char* const* items, int count, int selected, int start
 // ============================================================
 // Кнопки: ТОЛЬКО 5 кнопок AD Keyboard (без кнопки BOOT!)
 // ============================================================
-int inputReadMv() {
+static int sampleKeyMv() {
   uint32_t acc = 0;
   for (int i = 0; i < 8; i++) {
     acc += analogReadMilliVolts(PIN_AD_KEYS);
@@ -304,35 +340,74 @@ int inputReadMv() {
   return (int)(acc / 8);
 }
 
-static KeyId s_rawLast = KEY_NONE;
-static KeyId s_stable = KEY_NONE;
-static unsigned long s_changeMs = 0;
-static unsigned long s_holdMs = 0;
-static unsigned long s_repMs = 0;
+static std::atomic<int> s_inputMv{3300};
+static std::atomic<unsigned> s_stableKey{KEY_NONE};
+static std::atomic<bool> s_okClick{false};
+static std::atomic<bool> s_calibrationReset{false};
+static bool s_inputTaskStarted = false;
+
+static void sampleKeyInput() {
+  static KeyId lastRaw = KEY_NONE;
+  static uint32_t changedAt = 0;
+  static OkButton ok;
+  const int mv = sampleKeyMv();
+  s_inputMv.store(mv);
+  const KeyId raw = decodeKeyMv(mv);
+  const uint32_t now = millis();
+  if (raw != lastRaw) {
+    lastRaw = raw;
+    changedAt = now;
+  }
+  if (now - changedAt < 24) return;
+  const OkButton::Event event = ok.sample(raw == KEY_OK, now);
+  if (event == OkButton::ResetScreen) s_calibrationReset.store(true);
+  if (event == OkButton::Click && raw == KEY_NONE) s_okClick.store(true);
+  s_stableKey.store(raw);
+}
+
+static void inputSampleTask(void*) {
+  while (true) {
+    sampleKeyInput();
+    delay(8);
+  }
+}
+
+// Сохранение и вывод на TFT выполняются в потоке интерфейса.
+static bool serviceScreenReset() {
+  if (!s_inputTaskStarted) sampleKeyInput();
+  if (!s_calibrationReset.exchange(false)) return false;
+  s_okClick.store(false);
+  const bool saved = !prefs.isKey(SCREEN_CORNERS_KEY) || prefs.remove(SCREEN_CORNERS_KEY);
+  s_screenCorners = ScreenCorners{};
+  Serial.println(saved ? "[TFT] Calibration reset" : "[TFT] Calibration reset: NVS write failed");
+  uiFlush();
+  return true;
+}
+
+int inputReadMv() {
+  serviceScreenReset();
+  return s_inputMv.load();
+}
+
+static KeyId s_polledKey = KEY_NONE;
+static uint32_t s_holdMs = 0;
+static uint32_t s_repMs = 0;
 
 KeyId inputPoll(bool repeatLR) {
-  KeyId curRaw = decodeKeyMv(inputReadMv());
-  unsigned long now = millis();
-  if (curRaw != s_rawLast) {
-    s_rawLast = curRaw;
-    s_changeMs = now;
+  if (serviceScreenReset()) return KEY_SCREEN_RESET;
+  if (s_okClick.exchange(false)) return KEY_OK;
+  const KeyId key = static_cast<KeyId>(s_stableKey.load());
+  const uint32_t now = millis();
+  if (key != s_polledKey) {
+    s_polledKey = key;
+    s_holdMs = s_repMs = now;
+    return key == KEY_OK ? KEY_NONE : key;
   }
-
-  if ((now - s_changeMs) >= 24) {
-    if (curRaw != s_stable) {
-      s_stable = curRaw;
-      if (s_stable != KEY_NONE) {
-        s_holdMs = now;
-        s_repMs = now;
-        return s_stable;
-      }
-    } else if (s_stable == KEY_UP || s_stable == KEY_DOWN ||
-               (repeatLR && (s_stable == KEY_LEFT || s_stable == KEY_RIGHT))) {
-      if ((now - s_holdMs) > 420 && (now - s_repMs) > 130) {
-        s_repMs = now;
-        return s_stable;
-      }
-    }
+  const bool repeats = key == KEY_UP || key == KEY_DOWN ||
+                       (repeatLR && (key == KEY_LEFT || key == KEY_RIGHT));
+  if (repeats && now - s_holdMs > 420 && now - s_repMs > 130) {
+    s_repMs = now;
+    return key;
   }
   return KEY_NONE;
 }
@@ -340,14 +415,12 @@ KeyId inputPoll(bool repeatLR) {
 void inputWaitRelease() {
   unsigned long t0 = millis();
   while (millis() - t0 < 1500) {
-    if (decodeKeyMv(inputReadMv()) == KEY_NONE) {
-      delay(26);
-      if (decodeKeyMv(inputReadMv()) == KEY_NONE) break;
-    }
+    serviceScreenReset();
+    if (s_stableKey.load() == KEY_NONE && decodeKeyMv(s_inputMv.load()) == KEY_NONE) break;
     delay(10);
   }
-  s_rawLast = KEY_NONE;
-  s_stable = KEY_NONE;
+  s_okClick.store(false);
+  s_polledKey = static_cast<KeyId>(s_stableKey.load());
 }
 
 // ============================================================
@@ -574,6 +647,7 @@ void hwInitAll() {
   pinMode(PIN_PN532_IRQ, INPUT_PULLUP);
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_AD_KEYS, ADC_11db);
+  s_inputTaskStarted = xTaskCreate(inputSampleTask, "ad-keys", 3072, nullptr, 1, nullptr) == pdPASS;
 
   // 2. Настройки из NVS
   prefs.begin("desperado", false);
@@ -581,6 +655,13 @@ void hwInitAll() {
   hw.brightness = constrain(hw.brightness, 20, 100);
   uint8_t savedRot = prefs.getUChar("rot_v2", DEFAULT_ROT);
   hw.rotation = (savedRot == 3) ? 3 : 1;
+  ScreenCorners savedCorners;
+  if (prefs.getBytesLength(SCREEN_CORNERS_KEY) == sizeof(savedCorners.points) &&
+      prefs.getBytes(SCREEN_CORNERS_KEY, savedCorners.points, sizeof(savedCorners.points)) ==
+        sizeof(savedCorners.points) && savedCorners.isValid()) {
+    s_screenCorners = savedCorners;
+  }
+  Serial.printf("[BOOT] TFT calibration=%s\n", s_screenCorners.isDefault() ? "default" : "saved");
 
   // 3. Раздельные шины SPI2 и SPI3
   spi2.begin(PIN_SPI2_SCK, PIN_SPI2_MISO, PIN_SPI2_MOSI, -1);

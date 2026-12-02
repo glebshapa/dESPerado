@@ -1,12 +1,13 @@
 #pragma once
 #include <Arduino.h>
+#include "screen_calibration.h"
 
 // ============================================================
 // dESPerado OS — Конфигурация железа (Rev 1.1)
 // Альбомная ориентация 280x240 (rotation=1: старый верх -> лево)
 // Управление 100% с 5 кнопок AD Keyboard (без кнопки BOOT!)
 // ============================================================
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.3.0"
 
 // Безопасный режим до впайки электролитов E1 (470мкФ) и E2-E4 (100мкФ):
 // 1 = мощность LoRa TX ограничена +2 dBm, яркость по умолчанию 60%
@@ -53,8 +54,6 @@
 #define PIN_IR_TX       40
 
 // === Размеры экрана ST7789v3 в альбомной ориентации (rotation = 1) ===
-#define SCREEN_W        280
-#define SCREEN_H        240
 #define DEFAULT_ROT     1
 
 // === Палитра RGB565 ===
@@ -87,7 +86,8 @@ enum KeyId : uint8_t {
   KEY_UP,
   KEY_DOWN,
   KEY_RIGHT,
-  KEY_OK
+  KEY_OK,
+  KEY_SCREEN_RESET
 };
 
 inline KeyId decodeKeyMv(int mv) {

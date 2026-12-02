@@ -89,9 +89,76 @@ void appDiagRun() {
   }
 }
 
+static void appCalibrateScreen() {
+  const char* names[] = {"Верхний левый", "Верхний правый", "Нижний правый", "Нижний левый"};
+  const char* finish[] = {"Сохранить", "Пройти углы ещё раз", "Отменить"};
+  ScreenCorners draft = uiScreenCorners();
+  int corner = 0;
+  int action = 0;
+  bool redraw = true;
+
+  while (true) {
+    if (redraw) {
+      redraw = false;
+      uiBegin("Калибровка экрана", COL_ACCENT);
+      if (corner < 4) {
+        const ScreenPoint& point = draft.points[corner];
+        uiTextCenter(74, String(corner + 1) + "/4 · " + names[corner], COL_YELLOW);
+        uiTextCenter(105, "X " + String(point.x) + "   Y " + String(point.y), COL_TEXT,
+                     u8g2_font_10x20_t_cyrillic);
+        uiTextCenter(143, "Сдвигай метку к углу рамки", COL_TEXT);
+        uiTextCenter(165, "Удерживай OK 10 с для сброса", COL_MUTED);
+        uiFooter("Стрелки · OK Дальше");
+      } else {
+        uiTextCenter(57, "Весь контур виден в рамке?", COL_TEXT);
+        uiDrawMenuList(finish, 3, action, 72, 33);
+        uiFooter("▲▼ Выбор · OK · ◀ Отменить");
+      }
+
+      canvas->drawRect(0, 0, SCREEN_W, SCREEN_H, COL_ACCENT);
+      if (corner < 4) {
+        const bool right = corner == 1 || corner == 2;
+        const bool bottom = corner >= 2;
+        canvas->fillRect(right ? SCREEN_W - 25 : 0, bottom ? SCREEN_H - 3 : 0, 25, 3, COL_YELLOW);
+        canvas->fillRect(right ? SCREEN_W - 3 : 0, bottom ? SCREEN_H - 25 : 0, 3, 25, COL_YELLOW);
+      }
+      uiFlush(&draft);
+    }
+
+    const KeyId key = inputPoll(corner < 4);
+    if (key == KEY_SCREEN_RESET) return;
+    if (corner < 4) {
+      if (key == KEY_OK) {
+        ++corner;
+        action = 0;
+        redraw = true;
+      } else {
+        const int dx = (key == KEY_RIGHT) - (key == KEY_LEFT);
+        const int dy = (key == KEY_DOWN) - (key == KEY_UP);
+        if (dx || dy) redraw = draft.move(corner, dx, dy);
+      }
+    } else if (key == KEY_LEFT) {
+      return;
+    } else if (key == KEY_UP || key == KEY_DOWN) {
+      action = (action + (key == KEY_UP ? 2 : 1)) % 3;
+      redraw = true;
+    } else if (key == KEY_OK || key == KEY_RIGHT) {
+      if (action == 2) return;
+      if (action == 1) {
+        corner = 0;
+      } else {
+        if (uiSaveScreenCorners(draft)) return;
+        uiToast("Ошибка сохранения", "Повтори выбор «Сохранить»", COL_RED);
+      }
+      redraw = true;
+    }
+    delay(12);
+  }
+}
+
 void appSettingsRun() {
   int sel = 0;
-  const int CNT = 4;
+  const int CNT = 5;
   while (true) {
     uiBegin("Настройки", COL_ACCENT);
 
@@ -100,18 +167,17 @@ void appSettingsRun() {
     String s2 = "Перемонтировать microSD";
     String savedWf = prefs.getString("wf_ssid", "");
     String s3 = "Забыть Wi-Fi (" + (savedWf.length() ? utf8Clip(savedWf, 12) : String("пусто")) + ")";
-    const char* items[] = { s0.c_str(), s1.c_str(), s2.c_str(), s3.c_str() };
+    const char* items[] = { s0.c_str(), s1.c_str(), "Калибровка экрана", s2.c_str(), s3.c_str() };
     uiDrawMenuList(items, CNT, sel, 34, 28);
 
-    canvas->fillRoundRect(8, 152, SCREEN_W - 16, 58, 6, COL_CARD);
-    canvas->drawRoundRect(8, 152, SCREEN_W - 16, 58, 6, SAFE_NO_ELECTROLYTICS ? COL_YELLOW : COL_GREEN);
+    canvas->fillRoundRect(8, 178, SCREEN_W - 16, 38, 6, COL_CARD);
+    canvas->drawRoundRect(8, 178, SCREEN_W - 16, 38, 6, SAFE_NO_ELECTROLYTICS ? COL_YELLOW : COL_GREEN);
     if (SAFE_NO_ELECTROLYTICS) {
-      uiText(16, 172, "SAFE_NO_ELECTROLYTICS = 1 (без E1-E4)", COL_YELLOW, u8g2_font_6x13B_t_cyrillic);
-      uiText(16, 192, "После пайки E1-E4 поставь 0 в platformio.ini", COL_MUTED);
+      uiText(16, 193, "SAFE · без E1–E4 · LoRa до +2 dBm", COL_YELLOW, u8g2_font_6x13B_t_cyrillic);
     } else {
-      uiText(16, 172, "Полный режим (E1-E4 впаяны)", COL_GREEN, u8g2_font_6x13B_t_cyrillic);
-      uiText(16, 192, "LoRa TX доступен до +20 dBm", COL_MUTED);
+      uiText(16, 193, "FULL · с E1–E4 · LoRa до +20 dBm", COL_GREEN, u8g2_font_6x13B_t_cyrillic);
     }
+    uiText(16, 209, "OK 10 с · Сброс калибровки", COL_MUTED);
 
     uiFooter("▲▼ Пункт · OK/► Изменить · ◀ Назад");
     uiFlush();
@@ -128,10 +194,13 @@ void appSettingsRun() {
       } else if (sel == 1) {
         uiSetRotation(hw.rotation == 1 ? 3 : 1);
       } else if (sel == 2) {
+        inputWaitRelease();
+        appCalibrateScreen();
+      } else if (sel == 3) {
         bool ok = sdMount();
         uiToast(ok ? "microSD готова!" : "SD не найдена", ok ? "Папки проверены" : "Проверь карту FAT32",
                 ok ? COL_GREEN : COL_RED, 1000);
-      } else if (sel == 3) {
+      } else if (sel == 4) {
         prefs.remove("wf_ssid");
         prefs.remove("wf_pass");
         radioAllOff();

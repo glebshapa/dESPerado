@@ -68,11 +68,13 @@ String utf8Clip(const String& s, int maxChars);
 // Экран и виджеты (280x240 альбомная)
 void uiSetBrightness(uint8_t pct);
 void uiSetRotation(uint8_t rot);
+ScreenCorners uiScreenCorners();
+bool uiSaveScreenCorners(const ScreenCorners& corners);
 void uiBegin(const char* title, uint16_t accent = COL_ACCENT);
 inline void uiBegin(const String& title, uint16_t accent = COL_ACCENT) { uiBegin(title.c_str(), accent); }
 void uiFooter(const char* hint);
 inline void uiFooter(const String& hint) { uiFooter(hint.c_str()); }
-void uiFlush();
+void uiFlush(const ScreenCorners* preview = nullptr);
 void uiText(int x, int y, const String& s, uint16_t color = COL_TEXT, const uint8_t* font = nullptr);
 void uiTextCenter(int y, const String& s, uint16_t color = COL_TEXT, const uint8_t* font = nullptr);
 void uiToast(const char* line1, const char* line2 = "", uint16_t color = COL_GREEN, uint16_t ms = 1100);
