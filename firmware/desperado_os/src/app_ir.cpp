@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "hw_core.h"
+#include "tv_ir_profiles.h"
 #include "ui_menu.h"
 #include <IRremoteESP8266.h>
 #include <IRrecv.h>
@@ -154,55 +155,129 @@ static void irCapture() {
   irStop();
 }
 
-// 2. Универсальный пульт ТВ (TV-Off — стандартные открытые коды POWER)
-struct TvPowerCode { const char* brand; decode_type_t proto; uint64_t val; uint16_t bits; };
-static const TvPowerCode TV_CODES[] = {
-  { "Samsung",   SAMSUNG,   0xE0E040BFULL, 32 },
-  { "LG",        NEC,       0x20DF10EFULL, 32 },
-  { "Sony",      SONY,      0xA90ULL,      12 },
-  { "Philips",   RC5,       0x000CULL,     12 },
-  { "Panasonic", PANASONIC, 0x40040100BCBDULL, 48 },
-  { "Xiaomi/Mi", NEC,       0x00FF02FDULL, 32 },
-  { "Toshiba",   NEC,       0x02FD48B7ULL, 32 },
-  { "Hisense",   NEC,       0x00BF0DF2ULL, 32 },
-  { "JVC",       JVC,       0xC5E8ULL,     16 },
-};
-static const int TV_CNT = sizeof(TV_CODES) / sizeof(TV_CODES[0]);
-
-static void irTvUniversal() {
-  while (true) {
-    uiBegin("ИК · Универсальный ТВ", COL_YELLOW);
-    canvas->fillRoundRect(8, 36, SCREEN_W - 16, 168, 8, COL_CARD);
-    canvas->drawRoundRect(8, 36, SCREEN_W - 16, 168, 8, COL_YELLOW);
-    uiTextCenter(66, "Универсальный POWER ТВ", COL_YELLOW, u8g2_font_6x13B_t_cyrillic);
-    uiTextCenter(94, "Отправит коды выключения для " + String(TV_CNT) + " брендов:", COL_TEXT);
-    uiTextCenter(118, "Samsung, LG, Sony, Philips, Panasonic,", COL_MUTED);
-    uiTextCenter(136, "Xiaomi, Toshiba, Hisense, JVC", COL_MUTED);
-    uiTextCenter(170, "Направь ИК-диод на ТВ и жми OK", COL_ACCENT);
-    uiFooter("OK Отправить серию · ◀ Назад");
-    uiFlush();
-
-    KeyId k = inputPoll();
-    if (k == KEY_LEFT) break;
-    if (k == KEY_OK) {
+static void irSendTv(const TvIrSignal& signal) {
+  static bool toggle = false;
+  switch (signal.protocol) {
+    case TvIrProtocol::Nec: irSendProto(NEC, signal.value, signal.bits); break;
+    case TvIrProtocol::Samsung: irSendProto(SAMSUNG, signal.value, signal.bits); break;
+    case TvIrProtocol::Sony: irSendProto(SONY, signal.value, signal.bits); break;
+    case TvIrProtocol::Panasonic: irSendProto(PANASONIC, signal.value, signal.bits); break;
+    case TvIrProtocol::Rc5:
+      toggle = !toggle;
+      irSendProto(RC5, toggle ? s_irSend.toggleRC5(signal.value) : signal.value, signal.bits);
+      break;
+    case TvIrProtocol::Rc6:
+      toggle = !toggle;
+      irSendProto(RC6, toggle ? s_irSend.toggleRC6(signal.value, signal.bits) : signal.value, signal.bits);
+      break;
+    case TvIrProtocol::Raw:
+    case TvIrProtocol::Rca:
       irStart();
-      for (int i = 0; i < TV_CNT; i++) {
-        uiBegin("ИК · Отправка POWER", COL_YELLOW);
-        uiTextCenter(86, String("Бренд: ") + TV_CODES[i].brand, COL_YELLOW, u8g2_font_10x20_t_cyrillic);
-        int bar = (i + 1) * 240 / TV_CNT;
-        canvas->fillRoundRect(20, 120, 240, 16, 5, COL_CARD);
-        canvas->fillRoundRect(20, 120, bar, 16, 5, COL_YELLOW);
-        uiTextCenter(158, String(i + 1) + " / " + String(TV_CNT), COL_MUTED);
-        uiFooter("◀ Прервать");
-        uiFlush();
-        irSendProto(TV_CODES[i].proto, TV_CODES[i].val, TV_CODES[i].bits);
-        delay(120);
-        if (decodeKeyMv(inputReadMv()) == KEY_LEFT) break;
+      s_irRecv.pause();
+      if (signal.protocol == TvIrProtocol::Raw) {
+        s_irSend.sendRaw(signal.timings, signal.timingCount, signal.carrierKhz);
+      } else {
+        // RCA из IRDB. Заголовок 4/4 мс, посылки 0,5 мс, биты LSB-first.
+        s_irSend.sendGeneric(4000, 4000, 500, 2000, 500, 1000, 500, 8000,
+                            signal.value, signal.bits, 38, false, 0, 33);
       }
-      irStop();
-      uiToast("Серия отправлена!", "", COL_GREEN, 900);
+      delay(40);
+      s_irRecv.resume();
+      break;
+    case TvIrProtocol::None: break;
+  }
+}
+
+static void drawTvKey(TvKey action, int x, int y, bool available, bool selected, bool sent) {
+  static const char* const labels[TV_KEY_COUNT] = {
+    "POWER", "INPUT", "MUTE",
+    "CH+", "", "VOL+",
+    "", "OK", "",
+    "CH-", "", "VOL-",
+    "Назад ТВ", "Домой", "Меню"
+  };
+  constexpr int width = 84;
+  constexpr int height = 28;
+  const uint16_t highlight = sent ? COL_GREEN : COL_YELLOW;
+  const uint16_t ink = available ? (selected ? highlight : COL_TEXT) : COL_MUTED;
+  canvas->fillRoundRect(x, y, width, height, 6, available ? (selected ? COL_CARD_SEL : COL_CARD) : COL_BG);
+  canvas->drawRoundRect(x, y, width, height, 6, selected ? highlight : COL_BORDER);
+
+  const char* label = labels[static_cast<int>(action)];
+  if (*label) {
+    const uint8_t* font = u8g2_font_9x15_t_cyrillic;
+    u8f.setFont(font);
+    uiText(x + (width - u8f.getUTF8Width(label)) / 2, y + 20, label, ink, font);
+  } else {
+    const int cx = x + width / 2, cy = y + height / 2;
+    const int dx = (action == TvKey::Right) - (action == TvKey::Left);
+    const int dy = (action == TvKey::Down) - (action == TvKey::Up);
+    canvas->fillTriangle(cx + dx * 8, cy + dy * 8, cx - dx * 5 + dy * 8, cy - dy * 5 + dx * 8,
+                         cx - dx * 5 - dy * 8, cy - dy * 5 - dx * 8, ink);
+  }
+}
+
+static void irTvRemote(const TvIrBrand& brand, const TvIrProfile& profile) {
+  constexpr int columns = 3;
+  constexpr int rows = TV_KEY_COUNT / columns;
+  const String title = String(brand.name) + " · " + profile.name;
+  int row = 0, column = 0;
+  bool redraw = true, sent = false;
+  while (true) {
+    const int selected = row * columns + column;
+    const TvIrSignal& signal = profile.buttons[selected];
+    if (redraw) {
+      redraw = false;
+      uiBegin(title, COL_YELLOW);
+      for (int i = 0; i < TV_KEY_COUNT; ++i) {
+        drawTvKey(static_cast<TvKey>(i), 8 + (i % columns) * 90, 37 + (i / columns) * 32,
+                  profile.buttons[i].available(), i == selected, sent && i == selected);
+      }
+      const char* status = sent ? "ИК-команда отправлена" :
+                           signal.available() ? "Направь ИК-диод на ТВ" : "Для этой кнопки нет кода";
+      uiTextCenter(211, status, sent ? COL_GREEN : COL_MUTED);
+      uiFooter("OK Отправить   Слева с края — выход");
+      uiFlush();
     }
-    delay(15);
+
+    const KeyId key = inputPoll(true);
+    if (key == KEY_OK && signal.available()) {
+      irSendTv(signal);
+      sent = redraw = true;
+    } else if (key == KEY_LEFT && column == 0) {
+      return;
+    } else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT) {
+      row = constrain(row + (key == KEY_DOWN) - (key == KEY_UP), 0, rows - 1);
+      column = constrain(column + (key == KEY_RIGHT) - (key == KEY_LEFT), 0, columns - 1);
+      redraw = true;
+      sent = false;
+    }
+    delay(12);
+  }
+}
+
+static void irTvProfiles() {
+  int selectedBrand = 0;
+  while (true) {
+    const KeyId brandKey = uiChooseMenu("Пульты телевизоров", COL_YELLOW, TV_IR_BRAND_COUNT, selectedBrand,
+      [](int i) {
+        return MenuItem(TV_IR_BRANDS[i].name, MenuIcon::Remote, "Профилей: " + String(TV_IR_BRANDS[i].count));
+      });
+    if (brandKey == KEY_LEFT) return;
+    inputWaitRelease();
+
+    const TvIrBrand& brand = TV_IR_BRANDS[selectedBrand];
+    int selectedProfile = 0;
+    while (true) {
+      const KeyId profileKey = uiChooseMenu(brand.name, COL_YELLOW, brand.count, selectedProfile,
+        [&](int i) { return MenuItem(brand.profiles[i].name, MenuIcon::Remote); });
+      if (profileKey == KEY_LEFT) break;
+      inputWaitRelease();
+      irTvRemote(brand, brand.profiles[selectedProfile]);
+      irStop();
+      inputWaitRelease();
+    }
+    inputWaitRelease();
   }
 }
 
@@ -311,7 +386,7 @@ static void irTxTest() {
 void appIrRun() {
   const MenuItem items[] = {
     {"Приём и запись", MenuIcon::Receive, "Протокол или RAW"},
-    {"Универсальный ТВ", MenuIcon::Power, "Девять команд POWER"},
+    {"Пульты телевизоров", MenuIcon::Remote, "Марка и профиль"},
     {"Сохранённые пульты", MenuIcon::Remote, "Команды на microSD"},
     {"Тест ИК-передатчика", MenuIcon::Diagnostics, "GPIO40 · 38 кГц"}
   };
@@ -320,7 +395,7 @@ void appIrRun() {
     if (uiChooseMenu("ИК-пульт · 38 кГц", COL_YELLOW, items, sel) == KEY_LEFT) break;
     inputWaitRelease();
     if (sel == 0) irCapture();
-    else if (sel == 1) irTvUniversal();
+    else if (sel == 1) irTvProfiles();
     else if (sel == 2) irSavedRemotes();
     else if (sel == 3) irTxTest();
     irStop();

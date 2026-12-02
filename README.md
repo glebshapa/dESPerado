@@ -69,7 +69,7 @@ pio device monitor --port PORT --baud 115200
 Для записи готового образа нужен esptool 4.x. В примере для обновления подставь реальное имя файла и порт.
 
 ```sh
-python3 -m esptool --chip esp32s3 --port PORT write_flash 0x10000 desperado-os-v2.4.0-app.bin
+python3 -m esptool --chip esp32s3 --port PORT write_flash 0x10000 desperado-os-v2.5.0-app.bin
 ```
 
 ## Сетевой аудит

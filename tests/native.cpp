@@ -2,8 +2,10 @@
 #include "../firmware/desperado_os/include/net_export.h"
 #include "../firmware/desperado_os/include/ok_button.h"
 #include "../firmware/desperado_os/include/screen_calibration.h"
+#include "../firmware/desperado_os/include/tv_ir_profiles.h"
 
 #include <cassert>
+#include <cstring>
 #include <vector>
 
 static std::vector<uint8_t> tagFrame(uint8_t uidLength) {
@@ -75,9 +77,66 @@ static void checkOkButton() {
   assert(ok.sample(false, started + 22100) == OkButton::Click);
 }
 
+static const TvIrProfile& findTvProfile(const char* brand, const char* profile) {
+  for (int i = 0; i < TV_IR_BRAND_COUNT; ++i) {
+    const TvIrBrand& entry = TV_IR_BRANDS[i];
+    if (std::strcmp(entry.name, brand) != 0) continue;
+    for (int j = 0; j < entry.count; ++j) {
+      if (std::strcmp(entry.profiles[j].name, profile) == 0) return entry.profiles[j];
+    }
+  }
+  assert(false && "profile not found");
+  return TV_IR_BRANDS[0].profiles[0];
+}
+
+static const TvIrSignal& button(const TvIrProfile& profile, TvKey key) {
+  return profile.buttons[static_cast<int>(key)];
+}
+
+static void checkTvProfiles() {
+  using Protocol = TvIrProtocol;
+  for (int i = 0; i < TV_IR_BRAND_COUNT; ++i) {
+    const TvIrBrand& brand = TV_IR_BRANDS[i];
+    assert(brand.count > 0);
+    for (int j = 0; j < brand.count; ++j) {
+      const TvIrProfile& profile = brand.profiles[j];
+      assert(button(profile, TvKey::Power).available());
+      assert(button(profile, TvKey::Up).available() && button(profile, TvKey::Down).available());
+      assert(button(profile, TvKey::Left).available() && button(profile, TvKey::Right).available());
+      assert(button(profile, TvKey::Ok).available());
+      assert(button(profile, TvKey::VolumeUp).available() && button(profile, TvKey::VolumeDown).available());
+      for (const TvIrSignal& signal : profile.buttons) {
+        if (signal.protocol == Protocol::Raw) {
+          assert(signal.timings && signal.carrierKhz > 0);
+          assert(signal.timingCount % 2 == 1 && signal.timingCount <= 1024);
+          assert(signal.timings[0] != 0);
+        } else if (signal.available()) {
+          assert(signal.bits > 0 && signal.bits < 64 && signal.value < (1ULL << signal.bits));
+        }
+      }
+    }
+  }
+
+  const auto& hisense = findTvProfile("Hisense", "32A4HAU / 65K3300UW");
+  const auto& hisenseAlt = findTvProfile("Hisense", "55K3201GUWUS");
+  assert(button(hisense, TvKey::Power).value == 0x00FDB04FUL);
+  assert(button(hisense, TvKey::Input).value == 0x00FD48B7UL);
+  assert(button(hisenseAlt, TvKey::Power).value == 0x20DF10EFUL);
+  assert(button(hisenseAlt, TvKey::ChannelUp).value == 0x20DF00FFUL);
+  assert(button(hisense, TvKey::Up).value != button(hisenseAlt, TvKey::Up).value);
+  assert(button(findTvProfile("Samsung", "AA59-00443A"), TvKey::Power).value == 0xE0E040BFUL);
+  assert(button(findTvProfile("Sony", "KDL-46W905A / FW-75BZ40H"), TvKey::Power).value == 0xA90U);
+  assert(button(findTvProfile("Panasonic", "TX-40HX800B / TX-42AS650E"), TvKey::Power).value == 0x40040100BCBDULL);
+  assert(button(findTvProfile("TCL", "LED49D2930"), TvKey::Power).value == 0xAB054FUL);
+  const auto& xiaomi = findTvProfile("Xiaomi", "Набор 5122");
+  assert(button(xiaomi, TvKey::Power).protocol == Protocol::Raw);
+  assert(!button(xiaomi, TvKey::Input).available());
+}
+
 int main() {
   checkScreenCalibration();
   checkOkButton();
+  checkTvProfiles();
   assert(netExport::html("Кафе <&\"'") == "Кафе &lt;&amp;&quot;&#39;");
   assert(netExport::csv("Lab,\"2\"") == "\"Lab,\"\"2\"\"\"");
   assert(netExport::csv("\t=2+2") == "\"' =2+2\"");
