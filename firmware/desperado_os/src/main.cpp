@@ -15,7 +15,7 @@ static const MenuItem MAIN_MENU[] = {
   {"ИК-пульт", MenuIcon::Infrared, "Приём и передача", COL_YELLOW},
   {"Файлы и инструменты", MenuIcon::Folder, "microSD, заметки и утилиты", COL_PURPLE},
   {"Диагностика железа", MenuIcon::Diagnostics, "Модули, память и кнопки", COL_GREEN},
-  {"Игры", MenuIcon::Games, "Пинг-понг и блоки", COL_YELLOW},
+  {"Игры", MenuIcon::Games, "Пинг-понг и тетрис", COL_YELLOW},
   {"Настройки", MenuIcon::Settings, "Экран, microSD и Wi-Fi", COL_ACCENT}
 };
 static constexpr char TITLE[] = "dESPerado OS v" FW_VERSION;

@@ -1,65 +1,54 @@
-diff --git a/src/graphics/TFTDisplay.cpp b/src/graphics/TFTDisplay.cpp
-index ea700ef..3857508 100644
---- a/src/graphics/TFTDisplay.cpp
-+++ b/src/graphics/TFTDisplay.cpp
-@@ -1,6 +1,9 @@
- #include "configuration.h"
- #include "main.h"
- #if USE_TFTDISPLAY
-+#ifdef DESPERADO_PANEL
-+#include "panel_geometry.h"
-+#endif
+diff --git a/src/mesh/NodeDB.cpp b/src/mesh/NodeDB.cpp
+index 8b47c10..11dab1c 100644
+--- a/src/mesh/NodeDB.cpp
++++ b/src/mesh/NodeDB.cpp
+@@ -710,7 +710,9 @@ void NodeDB::installDefaultConfig(bool preserveKey = false)
+ #endif
+     config.bluetooth.fixed_pin = defaultBLEPin;
 
- #if ARCH_PORTDUINO
- #include "platform/portduino/PortduinoGlue.h"
-@@ -547,6 +550,9 @@ class LGFX : public lgfx::LGFX_Device
- #else
-             cfg.memory_width = TFT_WIDTH;              // Maximum width supported by the driver IC
-             cfg.memory_height = TFT_HEIGHT;            // Maximum height supported by the driver IC
-+#ifdef DESPERADO_PANEL
-+            cfg.memory_height = 320; // 240x280 glass centred in ST7789 GRAM.
-+#endif
-             cfg.panel_width = TFT_WIDTH;               // actual displayable width
-             cfg.panel_height = TFT_HEIGHT;             // actual displayable height
-             cfg.offset_x = TFT_OFFSET_X;               // Panel offset amount in X direction
-@@ -1223,6 +1229,29 @@ void TFTDisplay::display(bool fromBlank)
-     colorTftMesh = __builtin_bswap16(TFT_MESH);
-     colorTftBlack = __builtin_bswap16(TFT_BLACK);
+-#if defined(ST7735_CS) || defined(USE_EINK) || defined(ILI9341_DRIVER) || defined(ILI9342_DRIVER) || defined(ST7789_CS) ||       \
++#if defined(DESPERADO_PANEL)
++    bool hasScreen = true; // The board has a dedicated Bluetooth pairing display.
++#elif defined(ST7735_CS) || defined(USE_EINK) || defined(ILI9341_DRIVER) || defined(ILI9342_DRIVER) || defined(ST7789_CS) ||       \
+     defined(HX8357_CS) || defined(USE_ST7789) || defined(ILI9488_CS) || defined(ST7796_CS) || defined(USE_SPISSD1306) ||         \
+     defined(USE_ST7796) || defined(HACKADAY_COMMUNICATOR)
+     bool hasScreen = true;
+diff --git a/src/nimble/NimbleBluetooth.cpp b/src/nimble/NimbleBluetooth.cpp
+index d4cb1d9..38e7e26 100644
+--- a/src/nimble/NimbleBluetooth.cpp
++++ b/src/nimble/NimbleBluetooth.cpp
+@@ -642,7 +642,17 @@ class NimbleBluetoothServerCallback : public NimBLEServerCallbacks
+     {
+         LOG_INFO("BLE authentication complete");
 
-+#ifdef DESPERADO_PANEL
-+    const auto &panel = panelGeometry();
-+    if (!panel.corners.isDefault()) {
-+        if (!fromBlank && memcmp(buffer, buffer_back, displayBufferSize) == 0) return;
-+        const ScreenProjection projection(panel.corners);
-+        for (int row = 0; row < SCREEN_H; ++row) {
-+            for (int col = 0; col < SCREEN_W; ++col) {
-+                const int src = projection.sourceIndex(col, row);
-+                bool on = false;
-+                if (src >= 0) {
-+                    const int sx = src % SCREEN_W, sy = src / SCREEN_W;
-+                    const int offset = sx + (sy / 8) * SCREEN_W;
-+                    const uint8_t mask = 1U << (sy & 7);
-+                    on = (buffer[offset] | (sx ? buffer[offset - 1] : 0)) & mask;
-+                }
-+                linePixelBuffer[col] = on ? colorTftMesh : colorTftBlack;
-+            }
-+            tft->pushRect(0, row, SCREEN_W, 1, linePixelBuffer);
-+        }
-+        memcpy(buffer_back, buffer, displayBufferSize);
-+        return;
-+    }
++#if defined(DESPERADO_PANEL)
++#ifdef NIMBLE_TWO
++        const bool authenticated = connInfo.isEncrypted();
++#else
++        const bool authenticated = desc->sec_state.encrypted;
 +#endif
-     y = 0;
-     while (y < displayHeight) {
-         y_byteIndex = (y / 8) * displayWidth;
-@@ -1498,7 +1527,9 @@ bool TFTDisplay::connect()
-     tft->init();
++        meshtastic::BluetoothStatus newStatus(authenticated ? meshtastic::BluetoothStatus::ConnectionState::CONNECTED
++                                                           : meshtastic::BluetoothStatus::ConnectionState::DISCONNECTED);
++#else
+         meshtastic::BluetoothStatus newStatus(meshtastic::BluetoothStatus::ConnectionState::CONNECTED);
++#endif
+         bluetoothStatus->updateStatus(&newStatus);
+         clearPairingDisplay();
+
+@@ -682,6 +692,16 @@ class NimbleBluetoothServerCallback : public NimBLEServerCallbacks
+     }
  #endif
 
--#if defined(M5STACK)
-+#if defined(DESPERADO_PANEL)
-+    tft->setRotation(panelGeometry().rotation);
-+#elif defined(M5STACK)
-     tft->setRotation(0);
- #elif defined(RAK14014)
-     tft->setRotation(1);
++#if defined(DESPERADO_PANEL) && !defined(NIMBLE_TWO)
++    void onConnect(NimBLEServer *, ble_gap_conn_desc *) override
++    {
++        if (config.bluetooth.mode == meshtastic_Config_BluetoothConfig_PairingMode_NO_PIN) {
++            meshtastic::BluetoothStatus newStatus(meshtastic::BluetoothStatus::ConnectionState::CONNECTED);
++            bluetoothStatus->updateStatus(&newStatus);
++        }
++    }
++#endif
++
+ #ifdef NIMBLE_TWO
+     virtual void onDisconnect(NimBLEServer *pServer, NimBLEConnInfo &connInfo, int reason)
+     {

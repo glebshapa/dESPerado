@@ -361,14 +361,14 @@ static void meshBoot() {
   }
   const auto slot = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
   if (!slotHasIdentity(slot, MESH_ID)) {
-    uiToast("Нет образа Meshtastic", "Установи mesh.bin из релиза", COL_YELLOW, 2200);
+    uiToast("Обнови образ Meshtastic", "Установи mesh.bin из релиза", COL_YELLOW, 2200);
     return;
   }
   uiBegin("Узел Meshtastic", COL_ORANGE);
   uiTextCenter(72, "Телефон: приложение Meshtastic");
   uiTextCenter(102, "Связь по Bluetooth LE", COL_ACCENT);
-  uiTextCenter(142, "Для возврата в dESPerado");
-  uiTextCenter(165, "держи ◀ две секунды", COL_YELLOW);
+  uiTextCenter(142, "Выход: держи ◀ две секунды", COL_YELLOW);
+  uiTextCenter(169, "После сброса — dESPerado");
   uiFooter("OK Запустить · ◀ Отмена");
   uiFlush();
   for (;;) {
